@@ -80,6 +80,13 @@ canvas {
   padding: 2.2rem 2.4rem 2rem;
   z-index: 30;
   pointer-events: auto;
+  /* never taller than the screen — content scrolls so the action button
+     stays reachable (critical on short landscape phones). dvh tracks the
+     *visible* area, so the button never hides under mobile browser chrome */
+  max-height: 90vh;
+  max-height: 90dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .place-card::before {
@@ -547,5 +554,46 @@ canvas {
     padding: 0.4rem 0.6rem;
     font-size: 0.58rem;
     letter-spacing: 0.12em;
+  }
+}
+
+/* short viewports (landscape phones) — width-based breakpoints miss these,
+   so compact the artist card by height and keep it centred + scrollable */
+@media (max-height: 600px) {
+  .place-card {
+    top: 50%;
+    right: 50%;
+    transform: translate(50%, -50%);
+    width: min(440px, 94vw);
+    max-height: 92vh;
+    max-height: 92dvh;
+    padding: 1rem 1.4rem 1.2rem;
+  }
+  /* the decorative inner frame would scroll away from the card edge */
+  .place-card::before {
+    display: none;
+  }
+  .place-card .portrait {
+    width: 58px;
+    height: 58px;
+    margin-bottom: 0.5rem;
+  }
+  .place-card h2 {
+    font-size: 1.35rem;
+  }
+  .place-card .dates {
+    font-size: 0.7rem;
+    margin: 0.2rem 0 0.6rem;
+  }
+  .place-card .rule {
+    margin-bottom: 0.6rem;
+  }
+  .place-card p {
+    font-size: 0.8rem;
+    line-height: 1.5;
+    margin-bottom: 0.55rem;
+  }
+  .place-card .actions {
+    margin-top: 0.9rem;
   }
 }
