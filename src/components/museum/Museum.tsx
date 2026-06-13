@@ -531,10 +531,10 @@ const RM_BBOX = { cx: -0.57, cz: -0.36, minY: 2.14, sx: 4.48, sy: 3.0, sz: 4.82 
 // The model is authored small (3-unit ceiling) but depicts a GRAND library,
 // so at 1 unit = 1 m everything looks miniature. Scale the whole room up to a
 // realistic grand-library ceiling height — one number to tune the feel.
-const RM_TARGET_CEILING = 6.5;
-const RM_SCALE = RM_TARGET_CEILING / RM_BBOX.sy; // ~2.17×
-const RM_HALF_X = (RM_BBOX.sx / 2) * RM_SCALE; // world half-width  ~4.9 m
-const RM_HALF_Z = (RM_BBOX.sz / 2) * RM_SCALE; // world half-depth  ~5.2 m
+const RM_TARGET_CEILING = 9;
+const RM_SCALE = RM_TARGET_CEILING / RM_BBOX.sy; // ~3.0×
+const RM_HALF_X = (RM_BBOX.sx / 2) * RM_SCALE; // world half-width  ~6.7 m
+const RM_HALF_Z = (RM_BBOX.sz / 2) * RM_SCALE; // world half-depth  ~7.2 m
 // walkable area = interior minus a margin so the player can't reach the walls
 const RM_BOUNDS = {
   minX: -(RM_HALF_X - 1.2),
@@ -670,10 +670,11 @@ function RoomModelGallery({
       <group scale={RM_SCALE}>
         <primitive object={scene} position={[-RM_BBOX.cx, -RM_BBOX.minY, -RM_BBOX.cz]} />
       </group>
-      {/* the room model ships no lights — add warm interior fill, sized to room */}
-      <pointLight position={[0, lightY, 0]} intensity={preset.point * 0.3 + 12} distance={RM_HALF_X * 4} decay={1.5} color="#ffe2b0" />
-      <pointLight position={[0, lightY - 0.6, RM_HALF_Z * 0.5]} intensity={9} distance={RM_HALF_X * 3} decay={1.7} color="#ffd9a0" />
-      <pointLight position={[0, lightY - 0.6, -RM_HALF_Z * 0.5]} intensity={9} distance={RM_HALF_X * 3} decay={1.7} color="#ffd9a0" />
+      {/* the room model ships no lights — add warm interior fill, scaled to the
+          chosen lighting preset so "mysterious" is genuinely dark + moody */}
+      <pointLight position={[0, lightY, 0]} intensity={preset.point * 0.6 + 2} distance={RM_HALF_X * 4} decay={1.6} color="#ffe2b0" />
+      <pointLight position={[0, lightY - 0.6, RM_HALF_Z * 0.5]} intensity={preset.point * 0.4 + 1} distance={RM_HALF_X * 3} decay={1.8} color="#ffd9a0" />
+      <pointLight position={[0, lightY - 0.6, -RM_HALF_Z * 0.5]} intensity={preset.point * 0.4 + 1} distance={RM_HALF_X * 3} decay={1.8} color="#ffd9a0" />
       {easels.map((e) => (
         <EaselPainting key={e.p.id} painting={e.p} position={e.position} rotationY={e.rotationY} onInspect={onInspect} />
       ))}
