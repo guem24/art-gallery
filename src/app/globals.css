@@ -1,0 +1,435 @@
+:root {
+  --bg: #0a0a0c;
+  --ink: #e8e4dc;
+  --ink-dim: #9a958a;
+  --gold: #c9a96a;
+  --card: #141417;
+  --line: rgba(201, 169, 106, 0.35);
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body), system-ui, sans-serif;
+  overflow-x: hidden;
+}
+
+.font-display {
+  font-family: var(--font-display), Georgia, serif;
+}
+
+canvas {
+  display: block;
+  touch-action: none;
+}
+
+/* ---------- shared overlay chrome ---------- */
+.overlay-root {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.hud {
+  position: fixed;
+  z-index: 20;
+  pointer-events: auto;
+}
+
+.btn {
+  pointer-events: auto;
+  display: inline-block;
+  padding: 0.7rem 1.6rem;
+  border: 1px solid var(--line);
+  background: rgba(10, 10, 12, 0.65);
+  color: var(--ink);
+  font-family: var(--font-body), sans-serif;
+  font-size: 0.8rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  text-decoration: none;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: border-color 0.3s, color 0.3s, background 0.3s;
+}
+
+.btn:hover {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+/* ---------- artist place card ---------- */
+.place-card {
+  position: fixed;
+  top: 50%;
+  right: 4vw;
+  transform: translateY(-50%);
+  width: min(420px, 88vw);
+  background: linear-gradient(175deg, #16161a 0%, #101013 100%);
+  border: 1px solid var(--line);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7);
+  padding: 2.2rem 2.4rem 2rem;
+  z-index: 30;
+  pointer-events: auto;
+}
+
+.place-card::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border: 1px solid rgba(201, 169, 106, 0.18);
+  pointer-events: none;
+}
+
+.place-card .portrait {
+  width: 110px;
+  height: 110px;
+  object-fit: cover;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  filter: grayscale(25%);
+  display: block;
+  margin: 0 auto 1.2rem;
+}
+
+.place-card h2 {
+  font-family: var(--font-display), serif;
+  font-weight: 500;
+  font-size: 2rem;
+  text-align: center;
+  letter-spacing: 0.04em;
+}
+
+.place-card .dates {
+  text-align: center;
+  color: var(--gold);
+  font-size: 0.78rem;
+  letter-spacing: 0.3em;
+  margin: 0.4rem 0 1.2rem;
+}
+
+.place-card .rule {
+  width: 48px;
+  height: 1px;
+  background: var(--gold);
+  margin: 0 auto 1.2rem;
+  opacity: 0.7;
+}
+
+.place-card p {
+  font-size: 0.88rem;
+  line-height: 1.65;
+  color: var(--ink-dim);
+  margin-bottom: 0.9rem;
+}
+
+.place-card .why {
+  font-style: italic;
+  color: var(--ink);
+}
+
+.place-card .actions {
+  display: flex;
+  gap: 0.8rem;
+  justify-content: center;
+  margin-top: 1.6rem;
+}
+
+.place-card .close {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  background: none;
+  border: none;
+  color: var(--ink-dim);
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.place-card .close:hover {
+  color: var(--gold);
+}
+
+/* ---------- inspect view ---------- */
+.inspect {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  grid-template-columns: 1fr minmax(320px, 420px);
+  background: rgba(5, 5, 7, 0.94);
+  backdrop-filter: blur(14px);
+  animation: fadeIn 0.45s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.inspect .art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4vmin;
+  min-width: 0;
+}
+
+.inspect .art img {
+  max-width: 100%;
+  max-height: 92vh;
+  object-fit: contain;
+  box-shadow: 0 40px 120px rgba(0, 0, 0, 0.8);
+}
+
+.inspect .panel {
+  padding: 5vh 3rem;
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+  background: rgba(12, 12, 15, 0.6);
+}
+
+.inspect .panel h2 {
+  font-family: var(--font-display), serif;
+  font-size: 1.9rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.inspect .panel .year {
+  color: var(--gold);
+  letter-spacing: 0.25em;
+  font-size: 0.78rem;
+  margin: 0.6rem 0 1.4rem;
+}
+
+.inspect .panel h3 {
+  font-size: 0.72rem;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--gold);
+  margin: 1.6rem 0 0.6rem;
+}
+
+.inspect .panel p {
+  font-size: 0.9rem;
+  line-height: 1.7;
+  color: var(--ink-dim);
+}
+
+.inspect .panel a {
+  color: var(--gold);
+}
+
+/* ---------- museum HUD ---------- */
+.crosshair {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: rgba(232, 228, 220, 0.85);
+  z-index: 15;
+  pointer-events: none;
+}
+
+.light-switch {
+  position: fixed;
+  top: 3vh;
+  right: 3vw;
+  z-index: 26;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  pointer-events: auto;
+}
+
+.light-switch-label {
+  color: var(--ink-dim);
+  font-size: 0.62rem;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  margin-right: 0.35rem;
+}
+
+.light-btn {
+  padding: 0.45rem 0.95rem;
+  border: 1px solid var(--line);
+  background: rgba(10, 10, 12, 0.65);
+  color: var(--ink-dim);
+  font-family: var(--font-body), sans-serif;
+  font-size: 0.66rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: border-color 0.3s, color 0.3s, background 0.3s;
+}
+
+.light-btn:hover {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.light-btn.active {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: rgba(201, 169, 106, 0.12);
+}
+
+.museum-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.4rem;
+  background: rgba(5, 5, 7, 0.82);
+  backdrop-filter: blur(10px);
+  cursor: pointer;
+  text-align: center;
+  padding: 2rem;
+}
+
+.museum-intro h1 {
+  font-family: var(--font-display), serif;
+  font-size: clamp(2rem, 5vw, 3.4rem);
+  font-weight: 500;
+}
+
+.museum-intro .controls-hint {
+  color: var(--ink-dim);
+  font-size: 0.85rem;
+  letter-spacing: 0.12em;
+  line-height: 2;
+}
+
+.loading-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  font-family: var(--font-display), serif;
+  font-size: 1.1rem;
+  letter-spacing: 0.4em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+
+/* ---------- timeline HUD ---------- */
+.year-readout {
+  position: fixed;
+  top: 3.2vh;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  pointer-events: none;
+  font-family: var(--font-display), serif;
+  font-size: clamp(1.6rem, 3.2vw, 2.6rem);
+  color: rgba(232, 228, 220, 0.5);
+  letter-spacing: 0.22em;
+  font-variant-numeric: tabular-nums;
+}
+
+.year-readout::after {
+  content: "";
+  display: block;
+  margin: 0.3rem auto 0;
+  width: 2.4rem;
+  height: 1px;
+  background: var(--line);
+}
+
+.period-dock {
+  position: fixed;
+  bottom: 2.6vh;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 16;
+  display: flex;
+  gap: 0.35rem;
+  max-width: 94vw;
+  overflow-x: auto;
+  padding: 0.3rem 0.4rem;
+  scrollbar-width: none;
+  pointer-events: auto;
+}
+
+.period-dock::-webkit-scrollbar {
+  display: none;
+}
+
+.period-dock button {
+  flex: 0 0 auto;
+  padding: 0.42rem 0.8rem;
+  border: 1px solid transparent;
+  background: rgba(10, 10, 12, 0.55);
+  color: var(--ink-dim);
+  font-family: var(--font-body), sans-serif;
+  font-size: 0.6rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  border-bottom: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  transition: color 0.3s, border-color 0.3s, background 0.3s;
+}
+
+.period-dock button:hover {
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+}
+
+.period-dock button.active {
+  color: var(--ink);
+  background: rgba(20, 19, 22, 0.85);
+  border-bottom-color: var(--accent);
+}
+
+.timeline-hint {
+  position: fixed;
+  bottom: 9.5vh;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--ink-dim);
+  font-size: 0.72rem;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  z-index: 15;
+  pointer-events: none;
+  text-align: center;
+  line-height: 2;
+}
+
+@media (max-width: 720px) {
+  .inspect {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr auto;
+  }
+  .inspect .panel {
+    border-left: none;
+    border-top: 1px solid var(--line);
+    max-height: 45vh;
+  }
+  .place-card {
+    right: 50%;
+    transform: translate(50%, -50%);
+  }
+}

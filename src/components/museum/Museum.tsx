@@ -1,0 +1,798 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { MeshReflectorMaterial, PointerLockControls, Text } from "@react-three/drei";
+import type { PointerLockControls as PLCImpl } from "three-stdlib";
+import * as THREE from "three";
+import gsap from "gsap";
+import type { Artist, Painting, Period } from "@/db/queries";
+import { useSafeTexture } from "@/lib/useSafeTexture";
+
+const EYE = 1.65;
+const CEILING = 4.2;
+const HANG_CENTER = 1.62;
+const SLOT = 3.6;
+const MARGIN = 2.4;
+
+interface Slot {
+  painting: Painting;
+  position: [number, number, number];
+  rotationY: number;
+  width: number;
+  height: number;
+}
+
+function layoutRoom(paintings: Painting[]) {
+  const n = Math.max(paintings.length, 4);
+  const size = Math.max(15, (n * SLOT) / 4 + 2 * MARGIN + 2);
+  const half = size / 2;
+  const wallLen = size - 2 * MARGIN;
+
+  const walls = [
+    { rotY: 0, base: new THREE.Vector3(0, 0, -half + 0.12), along: new THREE.Vector3(1, 0, 0) },
+    { rotY: -Math.PI / 2, base: new THREE.Vector3(half - 0.12, 0, 0), along: new THREE.Vector3(0, 0, 1) },
+    { rotY: Math.PI, base: new THREE.Vector3(0, 0, half - 0.12), along: new THREE.Vector3(-1, 0, 0) },
+    { rotY: Math.PI / 2, base: new THREE.Vector3(-half + 0.12, 0, 0), along: new THREE.Vector3(0, 0, -1) },
+  ];
+
+  const perWall = Math.ceil(paintings.length / 4);
+  const slots: Slot[] = [];
+  let idx = 0;
+  for (const wall of walls) {
+    const count = Math.min(perWall, paintings.length - idx);
+    if (count <= 0) break;
+    for (let i = 0; i < count; i++) {
+      const p = paintings[idx++];
+      const t = ((i + 0.5) / count) * wallLen - wallLen / 2;
+      const pos = wall.base.clone().addScaledVector(wall.along, t);
+
+      const aspect =
+        p.widthPx && p.heightPx ? p.widthPx / p.heightPx : 0.78;
+      let h = 1.55;
+      let w = h * aspect;
+      if (w > 2.6) {
+        w = 2.6;
+        h = w / aspect;
+      }
+      if (w < 0.7) {
+        w = 0.7;
+        h = w / aspect;
+      }
+      slots.push({
+        painting: p,
+        position: [pos.x, HANG_CENTER, pos.z],
+        rotationY: wall.rotY,
+        width: w,
+        height: h,
+      });
+    }
+  }
+  return { size, slots };
+}
+
+const FrameMaterial = () => (
+  <meshPhysicalMaterial
+    color="#5a4a2f"
+    metalness={0.55}
+    roughness={0.38}
+    clearcoat={0.7}
+    clearcoatRoughness={0.25}
+  />
+);
+
+interface RoomTheme {
+  wall: string;
+  trim: string;
+  ceiling: string;
+  floor: "checker" | "parquet" | "stone" | "concrete";
+  floorA: string;
+  floorB: string;
+  lightColor: string;
+  columns: boolean;
+  benchSeat: string;
+  benchLeg: string;
+}
+
+const DEFAULT_THEME: RoomTheme = {
+  wall: "#8a8276",
+  trim: "#2e2a24",
+  ceiling: "#1c1a18",
+  floor: "parquet",
+  floorA: "#8a6740",
+  floorB: "#6e4f30",
+  lightColor: "#fff2dc",
+  columns: false,
+  benchSeat: "#3d3528",
+  benchLeg: "#181614",
+};
+
+const THEMES: Record<string, Partial<RoomTheme>> = {
+  "medieval-gothic": { wall: "#4b4336", trim: "#2a241c", ceiling: "#211e19", floor: "stone", floorA: "#6b6354", floorB: "#57503f", lightColor: "#ffdfae", columns: true },
+  renaissance: { wall: "#6a5949", trim: "#3a2f25", ceiling: "#262019", floor: "checker", floorA: "#c9bfa8", floorB: "#7a6a55", lightColor: "#ffe9c4", columns: true },
+  baroque: { wall: "#5e2226", trim: "#c9a96a", ceiling: "#241416", floor: "checker", floorA: "#d8d2c4", floorB: "#1d1b1c", lightColor: "#ffd9a0", columns: true, benchSeat: "#4a1f22" },
+  rococo: { wall: "#c2ab97", trim: "#c9a96a", ceiling: "#2e2820", floor: "parquet", floorA: "#b08d57", floorB: "#8a6a42", lightColor: "#fff0d8", columns: true },
+  neoclassicism: { wall: "#8d99a4", trim: "#e3e0d5", ceiling: "#23262a", floor: "checker", floorA: "#e3ded2", floorB: "#3c3a38", lightColor: "#fff4e0", columns: true },
+  romanticism: { wall: "#33473c", trim: "#1f140f", ceiling: "#16201b", floor: "parquet", floorA: "#6a4a2e", floorB: "#503823", lightColor: "#ffe4b8" },
+  realism: { wall: "#5c5546", trim: "#2e2a22", ceiling: "#1e1c16", floor: "parquet", floorA: "#7a5c3a", floorB: "#5e462c", lightColor: "#fff0d0" },
+  impressionism: { wall: "#a8a094", trim: "#d6d0c2", ceiling: "#2c2a26", floor: "parquet", floorA: "#a87f4f", floorB: "#8a6740", lightColor: "#fff6e4" },
+  "post-impressionism": { wall: "#9a8050", trim: "#5c4a30", ceiling: "#262014", floor: "parquet", floorA: "#8a6740", floorB: "#6e4f30", lightColor: "#fff2d0" },
+  expressionism: { wall: "#2f3a40", trim: "#1a1f24", ceiling: "#141a1e", floor: "parquet", floorA: "#4a3826", floorB: "#37291c", lightColor: "#ffe8c0" },
+  surrealism: { wall: "#3a3550", trim: "#181628", ceiling: "#15131f", floor: "checker", floorA: "#cfc9bd", floorB: "#23202b", lightColor: "#e8e4ff" },
+  "abstract-expressionism": { wall: "#b8b4ac", trim: "#88847c", ceiling: "#34322e", floor: "concrete", floorA: "#9a968e", floorB: "#88847e", lightColor: "#ffffff" },
+  "pop-art": { wall: "#c4c0ba", trim: "#2a2a2a", ceiling: "#302e2a", floor: "concrete", floorA: "#b8b4ae", floorB: "#a09c96", lightColor: "#ffffff" },
+  "contemporary-african": { wall: "#6e4a32", trim: "#c9a96a", ceiling: "#241a12", floor: "stone", floorA: "#8a6c4e", floorB: "#74583e", lightColor: "#ffe9c8" },
+};
+
+function themeFor(slug: string): RoomTheme {
+  return { ...DEFAULT_THEME, ...(THEMES[slug] ?? {}) };
+}
+
+const LIGHT_MODES = ["mysterious", "normal", "bright"] as const;
+type LightMode = (typeof LIGHT_MODES)[number];
+
+interface LightPreset {
+  exposure: number;
+  ambient: number;
+  hemi: number;
+  point: number;
+  spot: number;
+  emissive: number;
+  bg: string;
+  daylight: boolean;
+}
+
+const LIGHT_PRESETS: Record<LightMode, LightPreset> = {
+  mysterious: { exposure: 1.05, ambient: 0.07, hemi: 0.05, point: 5, spot: 68, emissive: 0.3, bg: "#020204", daylight: false },
+  normal: { exposure: 1.5, ambient: 0.5, hemi: 0.5, point: 22, spot: 55, emissive: 0.22, bg: "#0b0a0d", daylight: false },
+  bright: { exposure: 2.0, ambient: 1.15, hemi: 0.95, point: 48, spot: 70, emissive: 0.16, bg: "#15161a", daylight: true },
+};
+
+const LIGHT_STORAGE_KEY = "museum-lighting";
+
+function ExposureController({ exposure }: { exposure: number }) {
+  const { gl } = useThree();
+  useEffect(() => {
+    gsap.to(gl, { toneMappingExposure: exposure, duration: 0.7, ease: "power2.out" });
+  }, [gl, exposure]);
+  return null;
+}
+
+function useFloorTexture(theme: RoomTheme, size: number) {
+  return useMemo(() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 512;
+    const ctx = c.getContext("2d")!;
+    const jitter = (hex: string, amt: number) => {
+      const n = parseInt(hex.slice(1), 16);
+      const r = Math.min(255, Math.max(0, (n >> 16) + Math.round((Math.random() - 0.5) * amt)));
+      const g = Math.min(255, Math.max(0, ((n >> 8) & 255) + Math.round((Math.random() - 0.5) * amt)));
+      const b = Math.min(255, Math.max(0, (n & 255) + Math.round((Math.random() - 0.5) * amt)));
+      return `rgb(${r},${g},${b})`;
+    };
+
+    if (theme.floor === "checker") {
+      const s = 128;
+      for (let y = 0; y < 4; y++)
+        for (let x = 0; x < 4; x++) {
+          ctx.fillStyle = jitter((x + y) % 2 === 0 ? theme.floorA : theme.floorB, 14);
+          ctx.fillRect(x * s, y * s, s, s);
+          // marble veins
+          ctx.strokeStyle = "rgba(255,255,255,0.07)";
+          ctx.lineWidth = 1.2;
+          for (let v = 0; v < 3; v++) {
+            ctx.beginPath();
+            const sx = x * s + Math.random() * s;
+            ctx.moveTo(sx, y * s);
+            ctx.bezierCurveTo(sx + 30, y * s + 40, sx - 30, y * s + 90, sx + 10, y * s + s);
+            ctx.stroke();
+          }
+        }
+    } else if (theme.floor === "parquet") {
+      ctx.fillStyle = theme.floorB;
+      ctx.fillRect(0, 0, 512, 512);
+      const ph = 32;
+      const pw = 128;
+      for (let row = 0; row < 512 / ph; row++) {
+        const off = (row % 4) * (pw / 2);
+        for (let x = -1; x < 512 / pw + 1; x++) {
+          ctx.fillStyle = jitter(theme.floorA, 26);
+          ctx.fillRect(x * pw + off + 1, row * ph + 1, pw - 2, ph - 2);
+          // wood grain
+          ctx.strokeStyle = "rgba(0,0,0,0.10)";
+          ctx.lineWidth = 1;
+          for (let g = 0; g < 3; g++) {
+            const gy = row * ph + 6 + g * 9 + Math.random() * 3;
+            ctx.beginPath();
+            ctx.moveTo(x * pw + off + 4, gy);
+            ctx.lineTo(x * pw + off + pw - 4, gy + (Math.random() - 0.5) * 4);
+            ctx.stroke();
+          }
+        }
+      }
+    } else if (theme.floor === "stone") {
+      const s = 256;
+      for (let y = 0; y < 2; y++)
+        for (let x = 0; x < 2; x++) {
+          ctx.fillStyle = jitter((x + y) % 2 === 0 ? theme.floorA : theme.floorB, 18);
+          ctx.fillRect(x * s + 2, y * s + 2, s - 4, s - 4);
+        }
+      ctx.strokeStyle = "rgba(0,0,0,0.35)";
+      ctx.lineWidth = 4;
+      ctx.strokeRect(0, 0, 512, 512);
+      ctx.beginPath();
+      ctx.moveTo(256, 0);
+      ctx.lineTo(256, 512);
+      ctx.moveTo(0, 256);
+      ctx.lineTo(512, 256);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = theme.floorA;
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 2600; i++) {
+        ctx.fillStyle = `rgba(${Math.random() > 0.5 ? "255,255,255" : "0,0,0"},${Math.random() * 0.05})`;
+        ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(size / 4.2, size / 4.2);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    return tex;
+  }, [theme, size]);
+}
+
+function Bench({ theme, position, rotationY = 0 }: { theme: RoomTheme; position: [number, number, number]; rotationY?: number }) {
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      {/* upholstered seat */}
+      <mesh position={[0, 0.5, 0]} castShadow receiveShadow>
+        <boxGeometry args={[2.1, 0.13, 0.62]} />
+        <meshPhysicalMaterial color={theme.benchSeat} roughness={0.55} clearcoat={0.35} clearcoatRoughness={0.5} />
+      </mesh>
+      {/* wooden frame */}
+      <mesh position={[0, 0.41, 0]} castShadow>
+        <boxGeometry args={[2.2, 0.07, 0.68]} />
+        <meshStandardMaterial color={theme.benchLeg} roughness={0.4} metalness={0.08} />
+      </mesh>
+      {/* turned legs */}
+      {([[-0.95, 0.24], [0.95, 0.24], [-0.95, -0.24], [0.95, -0.24]] as const).map(([x, z], i) => (
+        <group key={i} position={[x, 0, z]}>
+          <mesh position={[0, 0.2, 0]} castShadow>
+            <cylinderGeometry args={[0.035, 0.05, 0.38, 12]} />
+            <meshStandardMaterial color={theme.benchLeg} roughness={0.42} metalness={0.1} />
+          </mesh>
+          <mesh position={[0, 0.025, 0]}>
+            <cylinderGeometry args={[0.055, 0.06, 0.05, 12]} />
+            <meshStandardMaterial color={theme.benchLeg} roughness={0.42} metalness={0.1} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function Column({ theme, position }: { theme: RoomTheme; position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      <mesh position={[0, 0.15, 0]} castShadow>
+        <boxGeometry args={[0.62, 0.3, 0.62]} />
+        <meshStandardMaterial color={theme.trim} roughness={0.6} />
+      </mesh>
+      <mesh position={[0, CEILING / 2, 0]} castShadow>
+        <cylinderGeometry args={[0.21, 0.25, CEILING - 0.6, 20]} />
+        <meshStandardMaterial color={theme.wall} roughness={0.75} />
+      </mesh>
+      <mesh position={[0, CEILING - 0.18, 0]}>
+        <boxGeometry args={[0.6, 0.24, 0.6]} />
+        <meshStandardMaterial color={theme.trim} roughness={0.6} />
+      </mesh>
+    </group>
+  );
+}
+
+function HungPainting({
+  slot,
+  lightColor,
+  spotIntensity,
+  emissiveIntensity,
+  registerLight,
+  onInspect,
+}: {
+  slot: Slot;
+  lightColor: string;
+  spotIntensity: number;
+  emissiveIntensity: number;
+  registerLight: (l: THREE.SpotLight, pos: THREE.Vector3) => void;
+  onInspect: (p: Painting) => void;
+}) {
+  const { painting, width: w, height: h } = slot;
+  const tex = useSafeTexture(painting.imageMediumUrl);
+  const spotRef = useRef<THREE.SpotLight>(null);
+  const target = useMemo(() => {
+    const o = new THREE.Object3D();
+    o.position.set(0, 0, 0);
+    return o;
+  }, []);
+  const [hover, setHover] = useState(false);
+
+  useEffect(() => {
+    if (spotRef.current) {
+      spotRef.current.target = target;
+      registerLight(
+        spotRef.current,
+        new THREE.Vector3(...slot.position)
+      );
+    }
+  }, [registerLight, slot.position, target]);
+
+  const F = 0.07; // frame bar thickness
+  return (
+    <group position={slot.position} rotation={[0, slot.rotationY, 0]}>
+      {/* frame */}
+      <mesh position={[0, h / 2 + F / 2, 0.035]} castShadow>
+        <boxGeometry args={[w + F * 2, F, 0.09]} />
+        <FrameMaterial />
+      </mesh>
+      <mesh position={[0, -h / 2 - F / 2, 0.035]} castShadow>
+        <boxGeometry args={[w + F * 2, F, 0.09]} />
+        <FrameMaterial />
+      </mesh>
+      <mesh position={[-w / 2 - F / 2, 0, 0.035]} castShadow>
+        <boxGeometry args={[F, h, 0.09]} />
+        <FrameMaterial />
+      </mesh>
+      <mesh position={[w / 2 + F / 2, 0, 0.035]} castShadow>
+        <boxGeometry args={[F, h, 0.09]} />
+        <FrameMaterial />
+      </mesh>
+      {/* canvas */}
+      <mesh
+        position={[0, 0, 0.04]}
+        onClick={(e) => {
+          e.stopPropagation();
+          onInspect(painting);
+        }}
+        onPointerOver={() => setHover(true)}
+        onPointerOut={() => setHover(false)}
+      >
+        <planeGeometry args={[w, h]} />
+        {tex ? (
+          // key forces a fresh material once the texture arrives — reusing
+          // the no-map material leaves the shader compiled without a map
+          <meshStandardMaterial
+            key="tex"
+            map={tex}
+            roughness={0.82}
+            metalness={0}
+            emissive="#ffffff"
+            emissiveMap={tex}
+            emissiveIntensity={emissiveIntensity}
+          />
+        ) : (
+          <meshStandardMaterial key="plain" color="#181715" roughness={0.95} />
+        )}
+      </mesh>
+      {/* hover halo */}
+      {hover && (
+        <mesh position={[0, 0, 0.02]}>
+          <planeGeometry args={[w + 0.3, h + 0.3]} />
+          <meshBasicMaterial color="#c9a96a" transparent opacity={0.08} />
+        </mesh>
+      )}
+      {/* label plate */}
+      <group position={[w / 2 + 0.42, -h / 2 + 0.18, 0.03]}>
+        <mesh>
+          <planeGeometry args={[0.62, 0.22]} />
+          <meshStandardMaterial color="#26241f" roughness={0.6} />
+        </mesh>
+        <Text
+          position={[0, 0.035, 0.005]}
+          fontSize={0.045}
+          maxWidth={0.55}
+          color="#d9d4c8"
+          anchorX="center"
+          anchorY="middle"
+          textAlign="center"
+        >
+          {painting.title.length > 40 ? painting.title.slice(0, 38) + "…" : painting.title}
+        </Text>
+        <Text
+          position={[0, -0.055, 0.005]}
+          fontSize={0.035}
+          color="#9a8d6d"
+          anchorX="center"
+          anchorY="middle"
+        >
+          {painting.year ?? ""}
+        </Text>
+      </group>
+      {/* track light fixture + spotlight */}
+      <mesh position={[0, CEILING - HANG_CENTER - 0.25, 1.5]} rotation={[Math.PI / 4, 0, 0]}>
+        <cylinderGeometry args={[0.05, 0.075, 0.22, 16]} />
+        <meshStandardMaterial color="#111114" metalness={0.8} roughness={0.4} />
+      </mesh>
+      <spotLight
+        ref={spotRef}
+        position={[0, CEILING - HANG_CENTER - 0.3, 1.55]}
+        angle={Math.atan2(Math.max(w, h) * 0.78, 2.6)}
+        penumbra={0.55}
+        intensity={spotIntensity}
+        distance={11}
+        decay={1.6}
+        color={lightColor}
+        castShadow
+        shadow-mapSize-width={512}
+        shadow-mapSize-height={512}
+        shadow-bias={-0.0004}
+      />
+      <primitive object={target} position={[0, 0, 0.1]} />
+    </group>
+  );
+}
+
+function Room({ size, theme }: { size: number; theme: RoomTheme }) {
+  const half = size / 2;
+  const floorTex = useFloorTexture(theme, size);
+  const wallMat = (
+    <meshStandardMaterial color={theme.wall} roughness={0.92} metalness={0.02} />
+  );
+  return (
+    <group>
+      {/* floor */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[size, size]} />
+        <MeshReflectorMaterial
+          blur={[300, 80]}
+          resolution={1024}
+          mixBlur={0.9}
+          mixStrength={1.4}
+          roughness={0.5}
+          depthScale={1.2}
+          minDepthThreshold={0.4}
+          maxDepthThreshold={1.4}
+          map={floorTex}
+          color="#ffffff"
+          metalness={0.12}
+        />
+      </mesh>
+      {/* ceiling */}
+      <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, CEILING, 0]}>
+        <planeGeometry args={[size, size]} />
+        <meshStandardMaterial color={theme.ceiling} roughness={0.95} />
+      </mesh>
+      {/* walls */}
+      <mesh position={[0, CEILING / 2, -half]} receiveShadow>
+        <boxGeometry args={[size, CEILING, 0.2]} />
+        {wallMat}
+      </mesh>
+      <mesh position={[0, CEILING / 2, half]} receiveShadow>
+        <boxGeometry args={[size, CEILING, 0.2]} />
+        {wallMat}
+      </mesh>
+      <mesh position={[-half, CEILING / 2, 0]} rotation={[0, Math.PI / 2, 0]} receiveShadow>
+        <boxGeometry args={[size, CEILING, 0.2]} />
+        {wallMat}
+      </mesh>
+      <mesh position={[half, CEILING / 2, 0]} rotation={[0, Math.PI / 2, 0]} receiveShadow>
+        <boxGeometry args={[size, CEILING, 0.2]} />
+        {wallMat}
+      </mesh>
+      {/* baseboards + cornices */}
+      {([
+        [0, -half + 0.16, 0],
+        [0, half - 0.16, 0],
+        [-half + 0.16, 0, Math.PI / 2],
+        [half - 0.16, 0, Math.PI / 2],
+      ] as const).map(([x, z, ry], i) => (
+        <group key={i}>
+          <mesh position={[x, 0.08, z]} rotation={[0, ry, 0]}>
+            <boxGeometry args={[size, 0.16, 0.07]} />
+            <meshStandardMaterial color={theme.trim} roughness={0.5} metalness={0.12} />
+          </mesh>
+          <mesh position={[x, CEILING - 0.11, z]} rotation={[0, ry, 0]}>
+            <boxGeometry args={[size, 0.22, 0.09]} />
+            <meshStandardMaterial color={theme.trim} roughness={0.5} metalness={0.12} />
+          </mesh>
+        </group>
+      ))}
+      {/* era columns */}
+      {theme.columns &&
+        ([
+          [-half + 1.5, -half + 1.5],
+          [half - 1.5, -half + 1.5],
+          [-half + 1.5, half - 1.5],
+          [half - 1.5, half - 1.5],
+        ] as const).map(([x, z], i) => (
+          <Column key={i} theme={theme} position={[x, 0, z]} />
+        ))}
+      <Bench theme={theme} position={[0, 0, 0]} />
+      {size > 18 && (
+        <>
+          <Bench theme={theme} position={[0, 0, -size / 4]} rotationY={Math.PI / 2} />
+          <Bench theme={theme} position={[0, 0, size / 4]} rotationY={Math.PI / 2} />
+        </>
+      )}
+    </group>
+  );
+}
+
+function Player({
+  size,
+  enabled,
+}: {
+  size: number;
+  enabled: boolean;
+}) {
+  const { camera } = useThree();
+  const keys = useRef<Record<string, boolean>>({});
+  const vel = useRef(new THREE.Vector3());
+
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => (keys.current[e.code] = true);
+    const up = (e: KeyboardEvent) => (keys.current[e.code] = false);
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
+  }, []);
+
+  useFrame((_, dt) => {
+    if (!enabled) return;
+    const k = keys.current;
+    const speed = k["ShiftLeft"] || k["ShiftRight"] ? 5.2 : 2.9;
+    const fwd = new THREE.Vector3();
+    camera.getWorldDirection(fwd);
+    fwd.y = 0;
+    fwd.normalize();
+    const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0));
+
+    const wish = new THREE.Vector3();
+    if (k["KeyW"] || k["ArrowUp"]) wish.add(fwd);
+    if (k["KeyS"] || k["ArrowDown"]) wish.sub(fwd);
+    if (k["KeyD"] || k["ArrowRight"]) wish.add(right);
+    if (k["KeyA"] || k["ArrowLeft"]) wish.sub(right);
+    if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(speed);
+
+    vel.current.lerp(wish, 1 - Math.exp(-dt * 10));
+    camera.position.addScaledVector(vel.current, dt);
+
+    const lim = size / 2 - 0.85;
+    camera.position.x = THREE.MathUtils.clamp(camera.position.x, -lim, lim);
+    camera.position.z = THREE.MathUtils.clamp(camera.position.z, -lim, lim);
+    camera.position.y = EYE;
+
+    // bench collision (axis-aligned box around origin)
+    const bx = 1.45, bz = 0.65;
+    const p = camera.position;
+    if (Math.abs(p.x) < bx && Math.abs(p.z) < bz) {
+      if (Math.abs(p.x) / bx > Math.abs(p.z) / bz) p.x = Math.sign(p.x) * bx;
+      else p.z = Math.sign(p.z) * bz;
+    }
+  });
+
+  return null;
+}
+
+/** Only the few spotlights nearest the camera cast shadows. */
+function ShadowBudget({ lights }: { lights: React.MutableRefObject<{ light: THREE.SpotLight; pos: THREE.Vector3 }[]> }) {
+  const { camera } = useThree();
+  const frame = useRef(0);
+  useFrame(() => {
+    if (frame.current++ % 20 !== 0) return;
+    const sorted = [...lights.current].sort(
+      (a, b) => a.pos.distanceToSquared(camera.position) - b.pos.distanceToSquared(camera.position)
+    );
+    sorted.forEach((entry, i) => {
+      entry.light.castShadow = i < 5;
+    });
+  });
+  return null;
+}
+
+export default function Museum({
+  artist,
+  period,
+  paintings,
+}: {
+  artist: Artist;
+  period: Period;
+  paintings: Painting[];
+}) {
+  const { size, slots } = useMemo(() => layoutRoom(paintings), [paintings]);
+  const theme = useMemo(() => themeFor(period.slug), [period.slug]);
+  const [lightMode, setLightMode] = useState<LightMode>("normal");
+  const [locked, setLocked] = useState(false);
+  const [inspecting, setInspecting] = useState<Painting | null>(null);
+  const controlsRef = useRef<PLCImpl | null>(null);
+  const inspectRef = useRef<HTMLDivElement>(null);
+  const lights = useRef<{ light: THREE.SpotLight; pos: THREE.Vector3 }[]>([]);
+
+  const registerLight = useCallback((light: THREE.SpotLight, pos: THREE.Vector3) => {
+    if (!lights.current.some((e) => e.light === light)) {
+      lights.current.push({ light, pos });
+    }
+  }, []);
+
+  const onInspect = useCallback((p: Painting) => {
+    setInspecting(p);
+    controlsRef.current?.unlock();
+  }, []);
+
+  useEffect(() => {
+    const saved = localStorage.getItem(LIGHT_STORAGE_KEY);
+    if (saved && (LIGHT_MODES as readonly string[]).includes(saved)) {
+      setLightMode(saved as LightMode);
+    }
+  }, []);
+
+  const changeLight = useCallback((m: LightMode) => {
+    setLightMode(m);
+    localStorage.setItem(LIGHT_STORAGE_KEY, m);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== "KeyL") return;
+      setLightMode((cur) => {
+        const next = LIGHT_MODES[(LIGHT_MODES.indexOf(cur) + 1) % LIGHT_MODES.length];
+        localStorage.setItem(LIGHT_STORAGE_KEY, next);
+        return next;
+      });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const preset = LIGHT_PRESETS[lightMode];
+  const lightColor = preset.daylight ? "#ffffff" : theme.lightColor;
+
+  useEffect(() => {
+    if (inspecting && inspectRef.current) {
+      gsap.fromTo(
+        inspectRef.current,
+        { opacity: 0 },
+        { opacity: 1, duration: 0.5, ease: "power2.out" }
+      );
+    }
+  }, [inspecting]);
+
+  const showIntro = !locked && !inspecting;
+
+  return (
+    <main style={{ position: "fixed", inset: 0 }}>
+      <Canvas
+        shadows={{ type: THREE.PCFSoftShadowMap }}
+        camera={{ position: [0, EYE, size / 2 - 2.5], fov: 70 }}
+        gl={{ antialias: true }}
+        onCreated={({ gl }) => {
+          gl.toneMapping = THREE.ACESFilmicToneMapping;
+          gl.toneMappingExposure = 1.5;
+        }}
+      >
+        <color attach="background" args={[preset.bg]} />
+        <ambientLight intensity={preset.ambient} color="#dde0ea" />
+        <hemisphereLight intensity={preset.hemi} color="#6a6874" groundColor="#3a3228" />
+        <pointLight position={[0, CEILING - 0.4, 0]} intensity={preset.point} distance={28} decay={1.8} color={lightColor} />
+        <ExposureController exposure={preset.exposure} />
+        <Room size={size} theme={theme} />
+        {slots.map((s) => (
+          <HungPainting
+            key={s.painting.id}
+            slot={s}
+            lightColor={lightColor}
+            spotIntensity={preset.spot}
+            emissiveIntensity={preset.emissive}
+            registerLight={registerLight}
+            onInspect={onInspect}
+          />
+        ))}
+        <Player size={size} enabled={locked && !inspecting} />
+        <ShadowBudget lights={lights} />
+        <PointerLockControls
+          ref={controlsRef as any}
+          onLock={() => setLocked(true)}
+          onUnlock={() => setLocked(false)}
+          selector="#enter-museum"
+        />
+      </Canvas>
+
+      {locked && !inspecting && <div className="crosshair" />}
+
+      {!inspecting && (
+        <div className="light-switch">
+          <span className="light-switch-label">Lighting</span>
+          {LIGHT_MODES.map((m) => (
+            <button
+              key={m}
+              className={`light-btn${lightMode === m ? " active" : ""}`}
+              onClick={() => changeLight(m)}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {showIntro && (
+        <div className="museum-intro" id="enter-museum">
+          <p style={{ letterSpacing: "0.45em", fontSize: "0.7rem", color: "var(--gold)", textTransform: "uppercase" }}>
+            {period.name} · {period.startYear}–{period.endYear}
+          </p>
+          <h1 className="font-display">The {artist.name} Gallery</h1>
+          <p className="controls-hint">
+            W A S D — walk &nbsp;·&nbsp; Mouse — look &nbsp;·&nbsp; Shift — stride
+            <br />
+            Click a painting to step closer &nbsp;·&nbsp; L — lighting &nbsp;·&nbsp; Esc — release the mouse
+          </p>
+          <span className="btn">Click anywhere to enter</span>
+          <a
+            href="/timeline"
+            className="btn"
+            style={{ position: "fixed", top: "3vh", left: "3vw" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            ← Timeline
+          </a>
+        </div>
+      )}
+
+      {inspecting && (
+        <div ref={inspectRef} className="inspect">
+          <div className="art">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={inspecting.imageLargeUrl}
+              alt={inspecting.title}
+              loading="eager"
+            />
+          </div>
+          <div className="panel">
+            <button
+              className="close btn"
+              style={{ float: "right", padding: "0.4rem 0.9rem" }}
+              onClick={() => setInspecting(null)}
+            >
+              ✕
+            </button>
+            <h2 className="font-display">{inspecting.title}</h2>
+            <div className="year">
+              {artist.name}
+              {inspecting.year ? ` · ${inspecting.year}` : ""}
+              {inspecting.isFamous ? " · Masterwork" : " · This week's rotation"}
+            </div>
+            {inspecting.story && (
+              <>
+                <h3>The story</h3>
+                <p>{inspecting.story}</p>
+              </>
+            )}
+            {inspecting.funFact && (
+              <>
+                <h3>Worth knowing</h3>
+                <p>{inspecting.funFact}</p>
+              </>
+            )}
+            {!inspecting.story && (
+              <p style={{ marginTop: "1rem" }}>
+                One of the works hanging in this week&apos;s rotation of the{" "}
+                {artist.name} gallery.
+              </p>
+            )}
+            {inspecting.commonsUrl && (
+              <p style={{ marginTop: "1.6rem", fontSize: "0.78rem" }}>
+                <a href={inspecting.commonsUrl} target="_blank" rel="noreferrer">
+                  Source — Wikimedia Commons ↗
+                </a>
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}
