@@ -460,7 +460,7 @@ canvas {
   will-change: transform;
 }
 
-/* ---------- rotate-to-portrait prompt ---------- */
+/* ---------- rotate-to-landscape prompt ---------- */
 .rotate-prompt {
   position: fixed;
   inset: 0;
@@ -486,8 +486,8 @@ canvas {
 }
 
 @keyframes rotatePhone {
-  0%, 35% { transform: rotate(90deg); }
-  65%, 100% { transform: rotate(0deg); }
+  0%, 35% { transform: rotate(0deg); }
+  65%, 100% { transform: rotate(90deg); }
 }
 
 .rotate-prompt .rotate-title {

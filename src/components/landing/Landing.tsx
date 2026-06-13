@@ -8,16 +8,16 @@ import * as THREE from "three";
 import gsap from "gsap";
 import { useIsTouch, useIsLandscape } from "@/lib/useDevice";
 
-/** On phones held sideways, ask the visitor to rotate upright. */
+/** On phones held upright, ask the visitor to rotate to landscape. */
 function RotatePrompt() {
   const isTouch = useIsTouch();
   const landscape = useIsLandscape();
-  if (!isTouch || !landscape) return null;
+  if (!isTouch || landscape) return null;
   return (
     <div className="rotate-prompt">
       <div className="rotate-icon" />
-      <p className="rotate-title font-display">Please hold your phone upright</p>
-      <p className="rotate-sub">The museum is best experienced in portrait</p>
+      <p className="rotate-title font-display">Please hold your phone sideways</p>
+      <p className="rotate-sub">The museum is best experienced in landscape</p>
     </div>
   );
 }
