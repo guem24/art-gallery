@@ -474,113 +474,48 @@ function useGlobeTexture() {
   }, []);
 }
 
-const WOOD_DARK = "#2a1d10";
-
-
-function TableLamp({ position }: { position: [number, number, number] }) {
+/**
+ * A warm point light with candle-like flicker (layered sines + a little
+ * noise). Reused for the desk-lamp glow now and the real candle flames next.
+ * Set `castShadow` for flames that should throw a dancing shadow.
+ */
+function FlickerLight({
+  position,
+  color = "#ffcf8a",
+  intensity = 3,
+  distance = 6,
+  castShadow = false,
+}: {
+  position: [number, number, number];
+  color?: string;
+  intensity?: number;
+  distance?: number;
+  castShadow?: boolean;
+}) {
   const ref = useRef<THREE.PointLight>(null);
   useFrame((s) => {
-    if (ref.current)
-      ref.current.intensity = 3.0 + Math.sin(s.clock.elapsedTime * 9 + position[0]) * 0.4 + (Math.random() - 0.5) * 0.35;
+    if (!ref.current) return;
+    const t = s.clock.elapsedTime;
+    const f =
+      0.84 +
+      Math.sin(t * 11 + position[0]) * 0.06 +
+      Math.sin(t * 17.3 + position[2]) * 0.045 +
+      (Math.random() - 0.5) * 0.08;
+    ref.current.intensity = intensity * f;
   });
   return (
-    <group position={position}>
-      <mesh position={[0, 0.02, 0]}>
-        <cylinderGeometry args={[0.1, 0.12, 0.04, 20]} />
-        <meshStandardMaterial color="#1c150d" metalness={0.6} roughness={0.4} />
-      </mesh>
-      <mesh position={[0, 0.16, 0]}>
-        <cylinderGeometry args={[0.015, 0.015, 0.26, 12]} />
-        <meshStandardMaterial color="#caa24a" metalness={0.85} roughness={0.3} />
-      </mesh>
-      {/* banker's-lamp green glass shade */}
-      <mesh position={[0, 0.3, 0]}>
-        <cylinderGeometry args={[0.1, 0.17, 0.12, 24, 1, true]} />
-        <meshStandardMaterial color="#1f6f3a" emissive="#2f8f4a" emissiveIntensity={0.45} side={THREE.DoubleSide} roughness={0.55} />
-      </mesh>
-      <mesh position={[0, 0.27, 0]}>
-        <sphereGeometry args={[0.05, 12, 12]} />
-        <meshStandardMaterial color="#fff2c0" emissive="#ffdf9a" emissiveIntensity={1.5} />
-      </mesh>
-      <pointLight ref={ref} position={[0, 0.29, 0]} color="#ffcf8a" intensity={3} distance={6} decay={1.7} />
-    </group>
-  );
-}
-
-function Desk({ position, rotationY = 0, theme }: { position: [number, number, number]; rotationY?: number; theme: RoomTheme }) {
-  const gold = theme.trim;
-  const wood = (
-    <meshPhysicalMaterial color={WOOD_DARK} roughness={0.4} metalness={0.1} clearcoat={0.6} clearcoatRoughness={0.3} />
-  );
-  return (
-    <group position={position} rotation={[0, rotationY, 0]}>
-      <mesh position={[0, 0.78, 0]} castShadow receiveShadow>
-        <boxGeometry args={[2.0, 0.1, 0.95]} />
-        {wood}
-      </mesh>
-      <mesh position={[0, 0.72, 0]}>
-        <boxGeometry args={[2.04, 0.03, 0.99]} />
-        <meshStandardMaterial color={gold} metalness={0.8} roughness={0.35} />
-      </mesh>
-      {[-0.66, 0.66].map((x, i) => (
-        <group key={i} position={[x, 0, 0]}>
-          <mesh position={[0, 0.38, 0]} castShadow>
-            <boxGeometry args={[0.6, 0.72, 0.85]} />
-            {wood}
-          </mesh>
-          {[0.55, 0.33, 0.11].map((y, j) => (
-            <group key={j}>
-              <mesh position={[0, y, 0.44]}>
-                <boxGeometry args={[0.5, 0.18, 0.02]} />
-                <meshStandardMaterial color="#241509" roughness={0.5} />
-              </mesh>
-              <mesh position={[0, y, 0.46]}>
-                <sphereGeometry args={[0.022, 12, 12]} />
-                <meshStandardMaterial color={gold} metalness={0.9} roughness={0.3} />
-              </mesh>
-            </group>
-          ))}
-        </group>
-      ))}
-      <mesh position={[0, 0.42, -0.4]}>
-        <boxGeometry args={[1.0, 0.5, 0.04]} />
-        {wood}
-      </mesh>
-      {/* leather-bound ledger + loose papers */}
-      <mesh position={[-0.5, 0.84, 0.05]} rotation={[0, 0.3, 0]} castShadow>
-        <boxGeometry args={[0.3, 0.04, 0.4]} />
-        <meshStandardMaterial color="#5a3a22" roughness={0.6} />
-      </mesh>
-      <mesh position={[0.18, 0.835, 0.12]} rotation={[0, -0.15, 0]}>
-        <boxGeometry args={[0.28, 0.012, 0.38]} />
-        <meshStandardMaterial color="#d8cdb0" roughness={0.85} />
-      </mesh>
-      {/* inkwell */}
-      <mesh position={[0.55, 0.83, -0.2]}>
-        <cylinderGeometry args={[0.04, 0.05, 0.06, 12]} />
-        <meshStandardMaterial color="#0e0e12" roughness={0.3} metalness={0.3} />
-      </mesh>
-    </group>
-  );
-}
-
-function Stool({ position, theme }: { position: [number, number, number]; theme: RoomTheme }) {
-  return (
-    <group position={position}>
-      <mesh position={[0, 0.5, 0]} castShadow>
-        <cylinderGeometry args={[0.22, 0.22, 0.07, 24]} />
-        <meshPhysicalMaterial color={theme.benchSeat} roughness={0.55} clearcoat={0.3} clearcoatRoughness={0.5} />
-      </mesh>
-      {[0, 1, 2, 3].map((i) => {
-        const a = (i / 4) * Math.PI * 2;
-        return (
-          <mesh key={i} position={[Math.cos(a) * 0.16, 0.24, Math.sin(a) * 0.16]} rotation={[(i % 2 ? 1 : -1) * 0.04, 0, (i % 2 ? 1 : -1) * 0.05]} castShadow>
-            <cylinderGeometry args={[0.022, 0.028, 0.48, 10]} />
-            <meshStandardMaterial color={theme.benchLeg} roughness={0.5} />
-          </mesh>
-        );
-      })}
-    </group>
+    <pointLight
+      ref={ref}
+      position={position}
+      color={color}
+      intensity={intensity}
+      distance={distance}
+      decay={1.8}
+      castShadow={castShadow}
+      shadow-mapSize-width={castShadow ? 512 : undefined}
+      shadow-mapSize-height={castShadow ? 512 : undefined}
+      shadow-bias={-0.0005}
+    />
   );
 }
 
@@ -850,15 +785,24 @@ function BaroqueScenery({ size, slots, theme }: { size: number; slots: Slot[]; t
         <WallSconce key={`sc${i}`} position={sc.pos} rotationY={sc.rotY} />
       ))}
 
-      {/* centrepiece: rug, desk, lamps, stool */}
+      {/* centrepiece: rug + the GLB roll-top desk (lamps + chair are part of
+          the model). Two warm flicker lights give the lamps real glow. */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, 0.1]}>
         <planeGeometry args={[Math.min(6.5, size * 0.5), Math.min(4.4, size * 0.34)]} />
         <meshStandardMaterial map={rugTex} roughness={0.92} />
       </mesh>
-      <Desk position={[0, 0, 0]} theme={theme} />
-      <TableLamp position={[-0.62, 0.83, 0.18]} />
-      <TableLamp position={[0.62, 0.83, 0.18]} />
-      <Stool position={[0, 0, 0.95]} theme={theme} />
+      <Suspense fallback={null}>
+        <GltfFurniture
+          url="/models/desk/antique_wooden_desk_with_props.glb"
+          position={[0, 0, 0]}
+          rotationY={Math.PI}
+          maxW={3}
+          maxH={1.4}
+          maxD={3}
+        />
+      </Suspense>
+      <FlickerLight position={[-0.4, 1.0, -0.1]} color="#7fffb0" intensity={2.2} distance={4.5} />
+      <FlickerLight position={[0.4, 1.0, -0.1]} color="#7fffb0" intensity={2.2} distance={4.5} />
 
       <Chandelier y={CEILING} />
 
