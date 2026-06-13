@@ -942,6 +942,49 @@ function BaroqueScenery({ size, slots, theme }: { size: number; slots: Slot[]; t
   );
 }
 
+/** A small candle-chandelier that hangs in front of a painting (baroque).
+ *  Emissive flames only — no dynamic light — so it's perf-neutral; the
+ *  painting's existing spotlight still does the actual lighting. */
+function MiniChandelier() {
+  const ref = useRef<THREE.Group>(null);
+  useFrame((s) => {
+    if (ref.current) ref.current.rotation.z = Math.sin(s.clock.elapsedTime * 0.6) * 0.02;
+  });
+  const iron = <meshStandardMaterial color="#241a0e" metalness={0.85} roughness={0.45} />;
+  const R = 0.17;
+  return (
+    <group ref={ref}>
+      <mesh position={[0, -0.18, 0]}>
+        <cylinderGeometry args={[0.008, 0.008, 0.36, 6]} />
+        {iron}
+      </mesh>
+      <mesh position={[0, -0.38, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[R, 0.018, 8, 22]} />
+        {iron}
+      </mesh>
+      <mesh position={[0, -0.42, 0]}>
+        <coneGeometry args={[0.05, 0.1, 8]} />
+        {iron}
+      </mesh>
+      {[0, 1, 2].map((i) => {
+        const a = (i / 3) * Math.PI * 2;
+        return (
+          <group key={i} position={[Math.cos(a) * R, -0.38, Math.sin(a) * R]}>
+            <mesh position={[0, 0.05, 0]}>
+              <cylinderGeometry args={[0.016, 0.016, 0.1, 8]} />
+              <meshStandardMaterial color="#e6d9b0" roughness={0.7} />
+            </mesh>
+            <mesh position={[0, 0.13, 0]}>
+              <sphereGeometry args={[0.028, 10, 10]} />
+              <meshStandardMaterial color="#fff0b0" emissive="#ffce80" emissiveIntensity={1.8} />
+            </mesh>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
 function HungPainting({
   slot,
   lightColor,
@@ -949,6 +992,7 @@ function HungPainting({
   emissiveIntensity,
   registerLight,
   onInspect,
+  fixture = "track",
 }: {
   slot: Slot;
   lightColor: string;
@@ -956,6 +1000,7 @@ function HungPainting({
   emissiveIntensity: number;
   registerLight: (l: THREE.SpotLight, pos: THREE.Vector3) => void;
   onInspect: (p: Painting) => void;
+  fixture?: "track" | "chandelier";
 }) {
   const { painting, width: w, height: h } = slot;
   const tex = useSafeTexture(painting.imageMediumUrl);
@@ -1058,11 +1103,18 @@ function HungPainting({
           {painting.year ?? ""}
         </Text>
       </group>
-      {/* track light fixture + spotlight */}
-      <mesh position={[0, CEILING - HANG_CENTER - 0.25, 1.5]} rotation={[Math.PI / 4, 0, 0]}>
-        <cylinderGeometry args={[0.05, 0.075, 0.22, 16]} />
-        <meshStandardMaterial color="#111114" metalness={0.8} roughness={0.4} />
-      </mesh>
+      {/* light fixture (hanging candle-chandelier for baroque, track light
+          elsewhere) + the spotlight that actually lights the canvas */}
+      {fixture === "chandelier" ? (
+        <group position={[0, CEILING - HANG_CENTER, 1.2]}>
+          <MiniChandelier />
+        </group>
+      ) : (
+        <mesh position={[0, CEILING - HANG_CENTER - 0.25, 1.5]} rotation={[Math.PI / 4, 0, 0]}>
+          <cylinderGeometry args={[0.05, 0.075, 0.22, 16]} />
+          <meshStandardMaterial color="#111114" metalness={0.8} roughness={0.4} />
+        </mesh>
+      )}
       <spotLight
         ref={spotRef}
         position={[0, CEILING - HANG_CENTER - 0.3, 1.55]}
@@ -1106,22 +1158,28 @@ function Room({
   );
   return (
     <group>
-      {/* floor */}
+      {/* floor — the baroque library uses a plain (cheaper) worn-wood floor:
+          the reflection pass is the single most expensive thing in the scene
+          and it's hidden under the rug + furniture anyway */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[size, size]} />
-        <MeshReflectorMaterial
-          blur={[300, 80]}
-          resolution={1024}
-          mixBlur={0.9}
-          mixStrength={1.4}
-          roughness={0.5}
-          depthScale={1.2}
-          minDepthThreshold={0.4}
-          maxDepthThreshold={1.4}
-          map={floorTex}
-          color="#ffffff"
-          metalness={0.12}
-        />
+        {paneled ? (
+          <meshStandardMaterial map={floorTex} color="#ffffff" roughness={0.84} metalness={0.04} />
+        ) : (
+          <MeshReflectorMaterial
+            blur={[220, 70]}
+            resolution={512}
+            mixBlur={0.9}
+            mixStrength={1.4}
+            roughness={0.5}
+            depthScale={1.2}
+            minDepthThreshold={0.4}
+            maxDepthThreshold={1.4}
+            map={floorTex}
+            color="#ffffff"
+            metalness={0.12}
+          />
+        )}
       </mesh>
       {/* ceiling */}
       <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, CEILING, 0]}>
@@ -1263,7 +1321,7 @@ function ShadowBudget({ lights }: { lights: React.MutableRefObject<{ light: THRE
       (a, b) => a.pos.distanceToSquared(camera.position) - b.pos.distanceToSquared(camera.position)
     );
     sorted.forEach((entry, i) => {
-      entry.light.castShadow = i < 5;
+      entry.light.castShadow = i < 4;
     });
   });
   return null;
@@ -1488,7 +1546,8 @@ export default function Museum({
       <Canvas
         shadows={{ type: THREE.PCFSoftShadowMap }}
         camera={{ position: [0, EYE, size / 2 - 2.5], fov: 70 }}
-        gl={{ antialias: true }}
+        dpr={[1, 1.5]}
+        gl={{ antialias: true, powerPreference: "high-performance" }}
         onCreated={({ gl }) => {
           gl.toneMapping = THREE.ACESFilmicToneMapping;
           gl.toneMappingExposure = 1.5;
@@ -1520,6 +1579,7 @@ export default function Museum({
             emissiveIntensity={preset.emissive}
             registerLight={registerLight}
             onInspect={onInspect}
+            fixture={period.slug === "baroque" ? "chandelier" : "track"}
           />
         ))}
         <Player
@@ -1543,8 +1603,8 @@ export default function Museum({
             corners, Bloom makes the candle/lamp flames glow, vignette + grain
             give the horror-film mood. */}
         {period.slug === "baroque" && !isTouch && (
-          <EffectComposer multisampling={4}>
-            <N8AO halfRes aoRadius={1.1} distanceFalloff={1} intensity={2.4} />
+          <EffectComposer multisampling={2}>
+            <N8AO halfRes quality="performance" aoRadius={1.1} distanceFalloff={1} intensity={2.4} />
             <Bloom
               intensity={0.9}
               luminanceThreshold={0.7}
