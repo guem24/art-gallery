@@ -7,6 +7,7 @@ import type { PointerLockControls as PLCImpl } from "three-stdlib";
 import * as THREE from "three";
 import gsap from "gsap";
 import type { Artist, Painting, Period } from "@/db/queries";
+import { EffectComposer, Bloom, Vignette, Noise, N8AO } from "@react-three/postprocessing";
 import { useSafeTexture } from "@/lib/useSafeTexture";
 import { useIsTouch } from "@/lib/useDevice";
 
@@ -1494,6 +1495,9 @@ export default function Museum({
         }}
       >
         <color attach="background" args={[preset.bg]} />
+        {period.slug === "baroque" && (
+          <fog attach="fog" args={["#0b0805", 7, Math.max(26, size * 1.5)]} />
+        )}
         <ambientLight intensity={preset.ambient} color="#dde0ea" />
         <hemisphereLight intensity={preset.hemi} color="#6a6874" groundColor="#3a3228" />
         <pointLight position={[0, CEILING - 0.4, 0]} intensity={preset.point} distance={28} decay={1.8} color={lightColor} />
@@ -1533,6 +1537,23 @@ export default function Museum({
             onUnlock={() => setLocked(false)}
             selector="#enter-museum"
           />
+        )}
+        {/* Cinematic pass for the baroque library — desktop only (it is GPU
+            heavy and the mobile build is deliberately lighter). N8AO grimes the
+            corners, Bloom makes the candle/lamp flames glow, vignette + grain
+            give the horror-film mood. */}
+        {period.slug === "baroque" && !isTouch && (
+          <EffectComposer multisampling={4}>
+            <N8AO halfRes aoRadius={1.1} distanceFalloff={1} intensity={2.4} />
+            <Bloom
+              intensity={0.9}
+              luminanceThreshold={0.7}
+              luminanceSmoothing={0.25}
+              mipmapBlur
+            />
+            <Vignette offset={0.28} darkness={0.78} />
+            <Noise opacity={0.035} premultiply />
+          </EffectComposer>
         )}
       </Canvas>
 
