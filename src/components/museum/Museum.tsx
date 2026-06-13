@@ -648,19 +648,21 @@ function RoomModelGallery({
   const { scene } = useGLTF(RM_MODEL);
   const easels = useMemo(() => {
     const shown = paintings.slice(0, 8);
-    const perSide = Math.max(1, Math.ceil(shown.length / 2));
-    const zMax = RM_HALF_Z - 1.8; // keep end easels off the back/front walls
-    const zAt = (i: number) => (perSide === 1 ? 0 : zMax - (2 * zMax * i) / (perSide - 1));
-    const xAt = RM_HALF_X * 0.46; // two rows flanking a wide central aisle
-    return shown.map((p, i) => {
-      const side = i % 2 === 0 ? -1 : 1; // alternate left / right
-      const idx = Math.floor(i / 2);
-      return {
-        p,
-        position: [side * xAt, 0, zAt(idx)] as [number, number, number],
-        rotationY: side < 0 ? Math.PI / 2 : -Math.PI / 2, // face the aisle
-      };
-    });
+    // square formation: two easels per side, all facing the centre, so the
+    // visitor stands in the middle and turns to view. Sits clear of the pillars.
+    const S = Math.min(2.8, RM_HALF_X * 0.42); // half-size of the square
+    const o = S * 0.42; // each easel's offset from the centre of its side
+    const ring: { position: [number, number, number]; rotationY: number }[] = [
+      { position: [-o, 0, S], rotationY: Math.PI },      // far (+z) side
+      { position: [o, 0, S], rotationY: Math.PI },
+      { position: [S, 0, o], rotationY: -Math.PI / 2 },  // right (+x) side
+      { position: [S, 0, -o], rotationY: -Math.PI / 2 },
+      { position: [o, 0, -S], rotationY: 0 },            // near (-z) side
+      { position: [-o, 0, -S], rotationY: 0 },
+      { position: [-S, 0, -o], rotationY: Math.PI / 2 }, // left (-x) side
+      { position: [-S, 0, o], rotationY: Math.PI / 2 },
+    ];
+    return shown.map((p, i) => ({ p, position: ring[i].position, rotationY: ring[i].rotationY }));
   }, [paintings]);
   const lightY = RM_TARGET_CEILING - 1.4;
   return (
@@ -1591,7 +1593,7 @@ export default function Museum({
     <main style={{ position: "fixed", inset: 0 }}>
       <Canvas
         shadows={{ type: THREE.PCFSoftShadowMap }}
-        camera={{ position: useRoomModel ? [0, EYE, RM_BOUNDS.maxZ - 0.3] : [0, EYE, size / 2 - 2.5], fov: 70 }}
+        camera={{ position: useRoomModel ? [0, EYE, 1.6] : [0, EYE, size / 2 - 2.5], fov: 70 }}
         dpr={[1, 1.5]}
         gl={{ antialias: true, powerPreference: "high-performance" }}
         onCreated={({ gl }) => {
