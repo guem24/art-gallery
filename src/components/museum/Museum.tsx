@@ -903,6 +903,19 @@ function BaroqueScenery({ size, slots, theme }: { size: number; slots: Slot[]; t
 
   return (
     <group>
+      {/* warm fill so the corner furniture reads without killing the mood:
+          a low hemisphere lift + four warm washes over the bookshelf corners */}
+      <hemisphereLight intensity={0.16} color="#6a4f33" groundColor="#1a1108" />
+      {([[-1, -1], [1, -1], [-1, 1], [1, 1]] as const).map(([sx, sz], i) => (
+        <pointLight
+          key={`fill${i}`}
+          position={[sx * (half - 1.3), 2.7, sz * (half - 1.3)]}
+          color="#ffb86a"
+          intensity={9}
+          distance={half + 2.5}
+          decay={1.7}
+        />
+      ))}
       {shelfNodes}
       {sconces.map((sc, i) => (
         <WallSconce key={`sc${i}`} position={sc.pos} rotationY={sc.rotY} />
