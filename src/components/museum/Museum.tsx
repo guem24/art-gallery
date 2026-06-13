@@ -519,6 +519,149 @@ function FlickerLight({
   );
 }
 
+/* ============================================================================
+ *  Room-model gallery — instead of a procedural room, load a whole GLB room
+ *  (the library) and stand the paintings on easels down a central aisle.
+ *  Used for the Renaissance period (the book-lined room reads scholarly).
+ * ========================================================================== */
+
+const RM_MODEL = "/models/room/library.glb";
+// re-origin library.glb: recentre X/Z and drop the floor to y=0
+const RM_OFFSET: [number, number, number] = [0.57, -2.14, 0.36];
+// walkable aisle inside the room (keeps the player off the easels + walls)
+const RM_BOUNDS = { minX: -0.85, maxX: 0.85, minZ: -1.6, maxZ: 1.6 };
+
+/** A procedural wooden easel holding one painting (clickable to inspect). */
+function EaselPainting({
+  painting,
+  position,
+  rotationY,
+  onInspect,
+}: {
+  painting: Painting;
+  position: [number, number, number];
+  rotationY: number;
+  onInspect: (p: Painting) => void;
+}) {
+  const tex = useSafeTexture(painting.imageMediumUrl);
+  const [hover, setHover] = useState(false);
+  const aspect = painting.widthPx && painting.heightPx ? painting.widthPx / painting.heightPx : 0.78;
+  let w = 0.72;
+  let h = w / aspect;
+  if (h > 1.0) { h = 1.0; w = h * aspect; }
+  if (h < 0.5) { h = 0.5; w = h * aspect; }
+  const ledgeY = 0.92;
+  const cy = ledgeY + h / 2 + 0.04;
+  const F = 0.04;
+  const wood = <meshStandardMaterial color="#3a2a1a" roughness={0.7} metalness={0.05} />;
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      {/* A-frame legs + back support */}
+      <mesh position={[-0.32, 0.82, 0.05]} rotation={[0, 0, 0.14]} castShadow>
+        <cylinderGeometry args={[0.022, 0.028, 1.7, 8]} />
+        {wood}
+      </mesh>
+      <mesh position={[0.32, 0.82, 0.05]} rotation={[0, 0, -0.14]} castShadow>
+        <cylinderGeometry args={[0.022, 0.028, 1.7, 8]} />
+        {wood}
+      </mesh>
+      <mesh position={[0, 0.85, -0.4]} rotation={[0.32, 0, 0]} castShadow>
+        <cylinderGeometry args={[0.022, 0.028, 1.85, 8]} />
+        {wood}
+      </mesh>
+      {/* ledge the canvas rests on + top brace */}
+      <mesh position={[0, ledgeY, 0.08]} castShadow>
+        <boxGeometry args={[0.74, 0.05, 0.08]} />
+        {wood}
+      </mesh>
+      <mesh position={[0, 1.5, 0.02]}>
+        <boxGeometry args={[0.52, 0.04, 0.05]} />
+        {wood}
+      </mesh>
+      {/* the painting, leaning back on the ledge */}
+      <group position={[0, cy, 0.08]} rotation={[-0.1, 0, 0]}>
+        <mesh position={[0, h / 2 + F / 2, 0]}>
+          <boxGeometry args={[w + F * 2, F, 0.05]} />
+          {wood}
+        </mesh>
+        <mesh position={[0, -h / 2 - F / 2, 0]}>
+          <boxGeometry args={[w + F * 2, F, 0.05]} />
+          {wood}
+        </mesh>
+        <mesh position={[-w / 2 - F / 2, 0, 0]}>
+          <boxGeometry args={[F, h, 0.05]} />
+          {wood}
+        </mesh>
+        <mesh position={[w / 2 + F / 2, 0, 0]}>
+          <boxGeometry args={[F, h, 0.05]} />
+          {wood}
+        </mesh>
+        <mesh
+          position={[0, 0, 0.03]}
+          onClick={(e) => {
+            e.stopPropagation();
+            onInspect(painting);
+          }}
+          onPointerOver={() => setHover(true)}
+          onPointerOut={() => setHover(false)}
+        >
+          <planeGeometry args={[w, h]} />
+          {tex ? (
+            <meshStandardMaterial key="tex" map={tex} roughness={0.85} emissive="#ffffff" emissiveMap={tex} emissiveIntensity={0.28} />
+          ) : (
+            <meshStandardMaterial key="plain" color="#181715" />
+          )}
+        </mesh>
+        {hover && (
+          <mesh position={[0, 0, 0.02]}>
+            <planeGeometry args={[w + 0.18, h + 0.18]} />
+            <meshBasicMaterial color="#c9a96a" transparent opacity={0.1} />
+          </mesh>
+        )}
+      </group>
+    </group>
+  );
+}
+
+/** Loads the GLB room and arranges easels in two rows along a central aisle. */
+function RoomModelGallery({
+  paintings,
+  preset,
+  onInspect,
+}: {
+  paintings: Painting[];
+  preset: LightPreset;
+  onInspect: (p: Painting) => void;
+}) {
+  const { scene } = useGLTF(RM_MODEL);
+  const easels = useMemo(() => {
+    const shown = paintings.slice(0, 8);
+    const perSide = Math.max(1, Math.ceil(shown.length / 2));
+    const zAt = (i: number) => (perSide === 1 ? 0 : 1.3 - (2.6 * i) / (perSide - 1));
+    return shown.map((p, i) => {
+      const side = i % 2 === 0 ? -1 : 1; // alternate left / right
+      const idx = Math.floor(i / 2);
+      return {
+        p,
+        position: [side * 1.15, 0, zAt(idx)] as [number, number, number],
+        rotationY: side < 0 ? Math.PI / 2 : -Math.PI / 2, // face the aisle
+      };
+    });
+  }, [paintings]);
+  return (
+    <group>
+      <primitive object={scene} position={RM_OFFSET} />
+      {/* the room model ships no lights — add warm interior fill */}
+      <pointLight position={[0, 2.7, 0]} intensity={preset.point * 0.4 + 6} distance={8} decay={1.7} color="#ffe2b0" />
+      <pointLight position={[0, 2.4, 1.4]} intensity={5} distance={6} decay={1.8} color="#ffd9a0" />
+      <pointLight position={[0, 2.4, -1.4]} intensity={5} distance={6} decay={1.8} color="#ffd9a0" />
+      {easels.map((e) => (
+        <EaselPainting key={e.p.id} painting={e.p} position={e.position} rotationY={e.rotationY} onInspect={onInspect} />
+      ))}
+    </group>
+  );
+}
+
 function Chandelier({ y }: { y: number }) {
   const g = useRef<THREE.Group>(null);
   const l = useRef<THREE.PointLight>(null);
@@ -1118,10 +1261,12 @@ function Player({
   size,
   enabled,
   moveRef,
+  bounds,
 }: {
   size: number;
   enabled: boolean;
   moveRef?: React.MutableRefObject<{ x: number; y: number }>;
+  bounds?: { minX: number; maxX: number; minZ: number; maxZ: number };
 }) {
   const { camera } = useThree();
   const keys = useRef<Record<string, boolean>>({});
@@ -1166,17 +1311,24 @@ function Player({
     vel.current.lerp(wish, 1 - Math.exp(-dt * 10));
     camera.position.addScaledVector(vel.current, dt);
 
-    const lim = size / 2 - 0.85;
-    camera.position.x = THREE.MathUtils.clamp(camera.position.x, -lim, lim);
-    camera.position.z = THREE.MathUtils.clamp(camera.position.z, -lim, lim);
     camera.position.y = EYE;
 
-    // bench collision (axis-aligned box around origin)
-    const bx = 1.45, bz = 0.65;
-    const p = camera.position;
-    if (Math.abs(p.x) < bx && Math.abs(p.z) < bz) {
-      if (Math.abs(p.x) / bx > Math.abs(p.z) / bz) p.x = Math.sign(p.x) * bx;
-      else p.z = Math.sign(p.z) * bz;
+    if (bounds) {
+      // rectangular aisle inside a loaded room model
+      camera.position.x = THREE.MathUtils.clamp(camera.position.x, bounds.minX, bounds.maxX);
+      camera.position.z = THREE.MathUtils.clamp(camera.position.z, bounds.minZ, bounds.maxZ);
+    } else {
+      const lim = size / 2 - 0.85;
+      camera.position.x = THREE.MathUtils.clamp(camera.position.x, -lim, lim);
+      camera.position.z = THREE.MathUtils.clamp(camera.position.z, -lim, lim);
+
+      // bench collision (axis-aligned box around origin)
+      const bx = 1.45, bz = 0.65;
+      const p = camera.position;
+      if (Math.abs(p.x) < bx && Math.abs(p.z) < bz) {
+        if (Math.abs(p.x) / bx > Math.abs(p.z) / bz) p.x = Math.sign(p.x) * bx;
+        else p.z = Math.sign(p.z) * bz;
+      }
     }
   });
 
@@ -1400,6 +1552,8 @@ export default function Museum({
 
   const preset = LIGHT_PRESETS[lightMode];
   const lightColor = preset.daylight ? "#ffffff" : theme.lightColor;
+  // Renaissance uses a whole GLB room + easels instead of the procedural room
+  const useRoomModel = period.slug === "renaissance";
 
   useEffect(() => {
     if (inspecting && inspectRef.current) {
@@ -1417,7 +1571,7 @@ export default function Museum({
     <main style={{ position: "fixed", inset: 0 }}>
       <Canvas
         shadows={{ type: THREE.PCFSoftShadowMap }}
-        camera={{ position: [0, EYE, size / 2 - 2.5], fov: 70 }}
+        camera={{ position: useRoomModel ? [0, EYE, 1.5] : [0, EYE, size / 2 - 2.5], fov: 70 }}
         dpr={[1, 1.5]}
         gl={{ antialias: true, powerPreference: "high-performance" }}
         onCreated={({ gl }) => {
@@ -1431,33 +1585,44 @@ export default function Museum({
         )}
         <ambientLight intensity={preset.ambient} color="#dde0ea" />
         <hemisphereLight intensity={preset.hemi} color="#6a6874" groundColor="#3a3228" />
-        <pointLight position={[0, CEILING - 0.4, 0]} intensity={preset.point} distance={28} decay={1.8} color={lightColor} />
-        <ExposureController exposure={preset.exposure} />
-        <Room
-          size={size}
-          theme={theme}
-          paneled={period.slug === "baroque"}
-          showBenches={period.slug !== "baroque"}
-        />
-        {period.slug === "baroque" && (
-          <BaroqueScenery size={size} slots={slots} theme={theme} />
+        {!useRoomModel && (
+          <pointLight position={[0, CEILING - 0.4, 0]} intensity={preset.point} distance={28} decay={1.8} color={lightColor} />
         )}
-        {slots.map((s) => (
-          <HungPainting
-            key={s.painting.id}
-            slot={s}
-            lightColor={lightColor}
-            spotIntensity={preset.spot}
-            emissiveIntensity={preset.emissive}
-            registerLight={registerLight}
-            onInspect={onInspect}
-            fixture={period.slug === "baroque" ? "chandelier" : "track"}
-          />
-        ))}
+        <ExposureController exposure={preset.exposure} />
+        {useRoomModel ? (
+          <Suspense fallback={null}>
+            <RoomModelGallery paintings={paintings} preset={preset} onInspect={onInspect} />
+          </Suspense>
+        ) : (
+          <>
+            <Room
+              size={size}
+              theme={theme}
+              paneled={period.slug === "baroque"}
+              showBenches={period.slug !== "baroque"}
+            />
+            {period.slug === "baroque" && (
+              <BaroqueScenery size={size} slots={slots} theme={theme} />
+            )}
+            {slots.map((s) => (
+              <HungPainting
+                key={s.painting.id}
+                slot={s}
+                lightColor={lightColor}
+                spotIntensity={preset.spot}
+                emissiveIntensity={preset.emissive}
+                registerLight={registerLight}
+                onInspect={onInspect}
+                fixture={period.slug === "baroque" ? "chandelier" : "track"}
+              />
+            ))}
+          </>
+        )}
         <Player
           size={size}
           enabled={active && !inspecting}
           moveRef={isTouch ? moveRef : undefined}
+          bounds={useRoomModel ? RM_BOUNDS : undefined}
         />
         <ShadowBudget lights={lights} />
         {isTouch ? (
