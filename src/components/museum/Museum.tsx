@@ -111,7 +111,7 @@ const DEFAULT_THEME: RoomTheme = {
 const THEMES: Record<string, Partial<RoomTheme>> = {
   "medieval-gothic": { wall: "#4b4336", trim: "#2a241c", ceiling: "#211e19", floor: "stone", floorA: "#6b6354", floorB: "#57503f", lightColor: "#ffdfae", columns: true },
   renaissance: { wall: "#6a5949", trim: "#3a2f25", ceiling: "#262019", floor: "checker", floorA: "#c9bfa8", floorB: "#7a6a55", lightColor: "#ffe9c4", columns: true },
-  baroque: { wall: "#5e2226", trim: "#c9a96a", ceiling: "#241416", floor: "checker", floorA: "#d8d2c4", floorB: "#1d1b1c", lightColor: "#ffd9a0", columns: true, benchSeat: "#4a1f22" },
+  baroque: { wall: "#3d2c1e", trim: "#b9933f", ceiling: "#1c140d", floor: "parquet", floorA: "#5a3f28", floorB: "#3f2c1b", lightColor: "#ffce8a", columns: false, benchSeat: "#3a281a", benchLeg: "#1a120b" },
   rococo: { wall: "#c2ab97", trim: "#c9a96a", ceiling: "#2e2820", floor: "parquet", floorA: "#b08d57", floorB: "#8a6a42", lightColor: "#fff0d8", columns: true },
   neoclassicism: { wall: "#8d99a4", trim: "#e3e0d5", ceiling: "#23262a", floor: "checker", floorA: "#e3ded2", floorB: "#3c3a38", lightColor: "#fff4e0", columns: true },
   romanticism: { wall: "#33473c", trim: "#1f140f", ceiling: "#16201b", floor: "parquet", floorA: "#6a4a2e", floorB: "#503823", lightColor: "#ffe4b8" },
@@ -294,6 +294,640 @@ function Column({ theme, position }: { theme: RoomTheme; position: [number, numb
   );
 }
 
+/* ============================================================================
+ *  Baroque scenery — a detailed "Layers of Fear" style library that wraps the
+ *  paintings: wood-panelled walls, bookshelves, an ornate desk under a
+ *  chandelier, an oriental rug, wall sconces, curtained windows. Everything
+ *  here renders ONLY for the baroque period; all other galleries are untouched.
+ * ========================================================================== */
+
+/** Dark walnut wall panelling (wainscot grid) drawn once and tiled. */
+function useWoodPanelTexture(enabled: boolean, size: number) {
+  return useMemo(() => {
+    if (!enabled) return null;
+    const c = document.createElement("canvas");
+    c.width = c.height = 512;
+    const ctx = c.getContext("2d")!;
+    // stile (the raised wood between panels)
+    ctx.fillStyle = "#4a3522";
+    ctx.fillRect(0, 0, 512, 512);
+    // vertical grain across the whole cell
+    for (let i = 0; i < 240; i++) {
+      ctx.strokeStyle = `rgba(0,0,0,${0.03 + Math.random() * 0.06})`;
+      ctx.lineWidth = 1;
+      const x = Math.random() * 512;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x + (Math.random() - 0.5) * 8, 512);
+      ctx.stroke();
+    }
+    // recessed panel
+    const inset = 54;
+    ctx.fillStyle = "#34240f";
+    ctx.fillRect(inset, inset, 512 - inset * 2, 512 - inset * 2);
+    // panel grain
+    for (let i = 0; i < 120; i++) {
+      ctx.strokeStyle = `rgba(0,0,0,${0.04 + Math.random() * 0.05})`;
+      const x = inset + Math.random() * (512 - inset * 2);
+      ctx.beginPath();
+      ctx.moveTo(x, inset);
+      ctx.lineTo(x + (Math.random() - 0.5) * 6, 512 - inset);
+      ctx.stroke();
+    }
+    // bevel — light top/left, dark bottom/right
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = "rgba(255,225,180,0.16)";
+    ctx.beginPath();
+    ctx.moveTo(inset, 512 - inset);
+    ctx.lineTo(inset, inset);
+    ctx.lineTo(512 - inset, inset);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(0,0,0,0.4)";
+    ctx.beginPath();
+    ctx.moveTo(512 - inset, inset);
+    ctx.lineTo(512 - inset, 512 - inset);
+    ctx.lineTo(inset, 512 - inset);
+    ctx.stroke();
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(Math.max(2, Math.round(size / 1.4)), 3);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    return tex;
+  }, [enabled, size]);
+}
+
+/** Three rows of richly-coloured book spines for the shelves. */
+function useBookTextures(): THREE.Texture[] {
+  return useMemo(() => {
+    const palette = ["#5b2a22", "#6b4a2a", "#2f3b2a", "#243a4e", "#3a2236", "#6e5a2c", "#732d24", "#28415a"];
+    const out: THREE.Texture[] = [];
+    for (let s = 0; s < 3; s++) {
+      const c = document.createElement("canvas");
+      c.width = 1024;
+      c.height = 256;
+      const ctx = c.getContext("2d")!;
+      ctx.fillStyle = "#160f08";
+      ctx.fillRect(0, 0, 1024, 256);
+      let x = 3;
+      while (x < 1020) {
+        const w = 14 + Math.random() * 42;
+        const top = 8 + Math.random() * 34; // varied book heights
+        const col = palette[Math.floor(Math.random() * palette.length)];
+        ctx.fillStyle = col;
+        ctx.fillRect(x, top, w - 3, 256 - top - 5);
+        const grad = ctx.createLinearGradient(x, 0, x + w, 0);
+        grad.addColorStop(0, "rgba(255,255,255,0.14)");
+        grad.addColorStop(0.5, "rgba(0,0,0,0)");
+        grad.addColorStop(1, "rgba(0,0,0,0.3)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(x, top, w - 3, 256 - top - 5);
+        if (Math.random() > 0.4) {
+          ctx.fillStyle = "rgba(201,169,106,0.7)";
+          ctx.fillRect(x + 2, top + (256 - top) * 0.28, w - 7, 3);
+          ctx.fillRect(x + 2, top + (256 - top) * 0.4, w - 7, 2);
+        }
+        x += w;
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.anisotropy = 8;
+      out.push(t);
+    }
+    return out;
+  }, []);
+}
+
+/** Worn oriental rug for under the desk. */
+function useRugTexture() {
+  return useMemo(() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 512;
+    const ctx = c.getContext("2d")!;
+    ctx.fillStyle = "#6e241f"; // deep red field
+    ctx.fillRect(0, 0, 512, 512);
+    const band = (inset: number, color: string, lw: number) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lw;
+      ctx.strokeRect(inset, inset, 512 - inset * 2, 512 - inset * 2);
+    };
+    band(14, "#1f3550", 18); // navy border
+    band(30, "#c9a96a", 4);
+    band(58, "#2a5a52", 10);
+    band(74, "#c9a96a", 3);
+    // central medallion
+    ctx.save();
+    ctx.translate(256, 256);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = "#1f3550";
+    ctx.fillRect(-110, -110, 220, 220);
+    ctx.fillStyle = "#c9a96a";
+    ctx.fillRect(-80, -80, 160, 160);
+    ctx.fillStyle = "#6e241f";
+    ctx.fillRect(-52, -52, 104, 104);
+    ctx.fillStyle = "#d8cdb0";
+    ctx.fillRect(-22, -22, 44, 44);
+    ctx.restore();
+    // scattered motifs
+    for (let i = 0; i < 60; i++) {
+      ctx.fillStyle = ["#c9a96a", "#2a5a52", "#d8cdb0", "#1f3550"][i % 4];
+      const x = 90 + Math.random() * 332;
+      const y = 90 + Math.random() * 332;
+      ctx.fillRect(x, y, 5, 5);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    return tex;
+  }, []);
+}
+
+/** Simple painted globe surface. */
+function useGlobeTexture() {
+  return useMemo(() => {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 128;
+    const ctx = c.getContext("2d")!;
+    ctx.fillStyle = "#1d3b4a"; // ocean
+    ctx.fillRect(0, 0, 256, 128);
+    ctx.fillStyle = "#6b6a3a"; // landmasses
+    for (let i = 0; i < 22; i++) {
+      ctx.beginPath();
+      ctx.ellipse(Math.random() * 256, Math.random() * 128, 8 + Math.random() * 26, 6 + Math.random() * 18, Math.random() * Math.PI, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }, []);
+}
+
+const WOOD_DARK = "#2a1d10";
+const WOOD_MID = "#3a2a1a";
+
+function Bookshelf({
+  position,
+  rotationY = 0,
+  width,
+  height,
+  textures,
+  seed = 0,
+}: {
+  position: [number, number, number];
+  rotationY?: number;
+  width: number;
+  height: number;
+  textures: THREE.Texture[];
+  seed?: number;
+}) {
+  const D = 0.34;
+  const shelves = Math.max(4, Math.round(height / 0.7));
+  const inner = height - 0.32;
+  const gap = inner / shelves;
+  const leanCols = ["#6b2f24", "#3a4a2f", "#2c3a52", "#7a5a2a"];
+  const wood = <meshStandardMaterial color={WOOD_MID} roughness={0.68} metalness={0.06} />;
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      {/* carcass */}
+      <mesh position={[0, height / 2, -D / 2 + 0.02]} receiveShadow>
+        <boxGeometry args={[width, height, 0.04]} />
+        {wood}
+      </mesh>
+      <mesh position={[-width / 2, height / 2, 0]} castShadow>
+        <boxGeometry args={[0.07, height, D]} />
+        {wood}
+      </mesh>
+      <mesh position={[width / 2, height / 2, 0]} castShadow>
+        <boxGeometry args={[0.07, height, D]} />
+        {wood}
+      </mesh>
+      <mesh position={[0, 0.09, 0]} castShadow>
+        <boxGeometry args={[width + 0.1, 0.18, D + 0.04]} />
+        <meshStandardMaterial color={WOOD_DARK} roughness={0.6} />
+      </mesh>
+      <mesh position={[0, height - 0.05, 0]} castShadow>
+        <boxGeometry args={[width + 0.18, 0.16, D + 0.1]} />
+        <meshStandardMaterial color={WOOD_DARK} roughness={0.55} metalness={0.08} />
+      </mesh>
+      {/* shelves */}
+      {Array.from({ length: shelves + 1 }).map((_, i) => (
+        <mesh key={`s${i}`} position={[0, 0.18 + i * gap, 0]} castShadow>
+          <boxGeometry args={[width - 0.06, 0.05, D - 0.03]} />
+          {wood}
+        </mesh>
+      ))}
+      {/* books */}
+      {Array.from({ length: shelves }).map((_, i) => {
+        const tex = textures[(i + seed) % textures.length];
+        const y = 0.18 + i * gap + gap / 2;
+        const bh = gap - 0.13;
+        const lx = (Math.sin(i * 12.9 + seed * 3.7) * 0.5) * (width / 2 - 0.35);
+        return (
+          <group key={`b${i}`}>
+            <mesh position={[0, y, D / 2 - 0.07]}>
+              <planeGeometry args={[width - 0.13, bh]} />
+              <meshStandardMaterial map={tex} roughness={0.85} metalness={0} />
+            </mesh>
+            {/* one leaning hardback for depth */}
+            <mesh position={[lx, y - bh / 2 + bh * 0.46, D / 2 - 0.13]} rotation={[0, 0, 0.09]} castShadow>
+              <boxGeometry args={[0.12, bh * 0.82, 0.16]} />
+              <meshStandardMaterial color={leanCols[(i + seed) % leanCols.length]} roughness={0.8} />
+            </mesh>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+function TableLamp({ position }: { position: [number, number, number] }) {
+  const ref = useRef<THREE.PointLight>(null);
+  useFrame((s) => {
+    if (ref.current)
+      ref.current.intensity = 3.0 + Math.sin(s.clock.elapsedTime * 9 + position[0]) * 0.4 + (Math.random() - 0.5) * 0.35;
+  });
+  return (
+    <group position={position}>
+      <mesh position={[0, 0.02, 0]}>
+        <cylinderGeometry args={[0.1, 0.12, 0.04, 20]} />
+        <meshStandardMaterial color="#1c150d" metalness={0.6} roughness={0.4} />
+      </mesh>
+      <mesh position={[0, 0.16, 0]}>
+        <cylinderGeometry args={[0.015, 0.015, 0.26, 12]} />
+        <meshStandardMaterial color="#caa24a" metalness={0.85} roughness={0.3} />
+      </mesh>
+      {/* banker's-lamp green glass shade */}
+      <mesh position={[0, 0.3, 0]}>
+        <cylinderGeometry args={[0.1, 0.17, 0.12, 24, 1, true]} />
+        <meshStandardMaterial color="#1f6f3a" emissive="#2f8f4a" emissiveIntensity={0.45} side={THREE.DoubleSide} roughness={0.55} />
+      </mesh>
+      <mesh position={[0, 0.27, 0]}>
+        <sphereGeometry args={[0.05, 12, 12]} />
+        <meshStandardMaterial color="#fff2c0" emissive="#ffdf9a" emissiveIntensity={1.5} />
+      </mesh>
+      <pointLight ref={ref} position={[0, 0.29, 0]} color="#ffcf8a" intensity={3} distance={6} decay={1.7} />
+    </group>
+  );
+}
+
+function Desk({ position, rotationY = 0, theme }: { position: [number, number, number]; rotationY?: number; theme: RoomTheme }) {
+  const gold = theme.trim;
+  const wood = (
+    <meshPhysicalMaterial color={WOOD_DARK} roughness={0.4} metalness={0.1} clearcoat={0.6} clearcoatRoughness={0.3} />
+  );
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      <mesh position={[0, 0.78, 0]} castShadow receiveShadow>
+        <boxGeometry args={[2.0, 0.1, 0.95]} />
+        {wood}
+      </mesh>
+      <mesh position={[0, 0.72, 0]}>
+        <boxGeometry args={[2.04, 0.03, 0.99]} />
+        <meshStandardMaterial color={gold} metalness={0.8} roughness={0.35} />
+      </mesh>
+      {[-0.66, 0.66].map((x, i) => (
+        <group key={i} position={[x, 0, 0]}>
+          <mesh position={[0, 0.38, 0]} castShadow>
+            <boxGeometry args={[0.6, 0.72, 0.85]} />
+            {wood}
+          </mesh>
+          {[0.55, 0.33, 0.11].map((y, j) => (
+            <group key={j}>
+              <mesh position={[0, y, 0.44]}>
+                <boxGeometry args={[0.5, 0.18, 0.02]} />
+                <meshStandardMaterial color="#241509" roughness={0.5} />
+              </mesh>
+              <mesh position={[0, y, 0.46]}>
+                <sphereGeometry args={[0.022, 12, 12]} />
+                <meshStandardMaterial color={gold} metalness={0.9} roughness={0.3} />
+              </mesh>
+            </group>
+          ))}
+        </group>
+      ))}
+      <mesh position={[0, 0.42, -0.4]}>
+        <boxGeometry args={[1.0, 0.5, 0.04]} />
+        {wood}
+      </mesh>
+      {/* leather-bound ledger + loose papers */}
+      <mesh position={[-0.5, 0.84, 0.05]} rotation={[0, 0.3, 0]} castShadow>
+        <boxGeometry args={[0.3, 0.04, 0.4]} />
+        <meshStandardMaterial color="#5a3a22" roughness={0.6} />
+      </mesh>
+      <mesh position={[0.18, 0.835, 0.12]} rotation={[0, -0.15, 0]}>
+        <boxGeometry args={[0.28, 0.012, 0.38]} />
+        <meshStandardMaterial color="#d8cdb0" roughness={0.85} />
+      </mesh>
+      {/* inkwell */}
+      <mesh position={[0.55, 0.83, -0.2]}>
+        <cylinderGeometry args={[0.04, 0.05, 0.06, 12]} />
+        <meshStandardMaterial color="#0e0e12" roughness={0.3} metalness={0.3} />
+      </mesh>
+    </group>
+  );
+}
+
+function Stool({ position, theme }: { position: [number, number, number]; theme: RoomTheme }) {
+  return (
+    <group position={position}>
+      <mesh position={[0, 0.5, 0]} castShadow>
+        <cylinderGeometry args={[0.22, 0.22, 0.07, 24]} />
+        <meshPhysicalMaterial color={theme.benchSeat} roughness={0.55} clearcoat={0.3} clearcoatRoughness={0.5} />
+      </mesh>
+      {[0, 1, 2, 3].map((i) => {
+        const a = (i / 4) * Math.PI * 2;
+        return (
+          <mesh key={i} position={[Math.cos(a) * 0.16, 0.24, Math.sin(a) * 0.16]} rotation={[(i % 2 ? 1 : -1) * 0.04, 0, (i % 2 ? 1 : -1) * 0.05]} castShadow>
+            <cylinderGeometry args={[0.022, 0.028, 0.48, 10]} />
+            <meshStandardMaterial color={theme.benchLeg} roughness={0.5} />
+          </mesh>
+        );
+      })}
+    </group>
+  );
+}
+
+function Chandelier({ y }: { y: number }) {
+  const g = useRef<THREE.Group>(null);
+  const l = useRef<THREE.PointLight>(null);
+  useFrame((s) => {
+    const t = s.clock.elapsedTime;
+    if (g.current) {
+      g.current.rotation.z = Math.sin(t * 0.5) * 0.015;
+      g.current.rotation.x = Math.cos(t * 0.4) * 0.012;
+    }
+    if (l.current) l.current.intensity = 5.5 + Math.sin(t * 7) * 0.6 + (Math.random() - 0.5) * 0.5;
+  });
+  const arms = 6;
+  const R = 0.5;
+  const DROP = 0.95; // how far the fixture hangs below the ceiling
+  const iron = <meshStandardMaterial color="#241a0e" metalness={0.85} roughness={0.45} />;
+  return (
+    <group position={[0, y, 0]}>
+      {/* ceiling rose + chain dropping down */}
+      <mesh position={[0, -0.04, 0]}>
+        <cylinderGeometry args={[0.09, 0.07, 0.08, 16]} />
+        {iron}
+      </mesh>
+      <mesh position={[0, -DROP / 2, 0]}>
+        <cylinderGeometry args={[0.012, 0.012, DROP, 8]} />
+        {iron}
+      </mesh>
+      <group ref={g} position={[0, -DROP, 0]}>
+        <mesh>
+          <sphereGeometry args={[0.08, 16, 16]} />
+          {iron}
+        </mesh>
+        <mesh rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[R, 0.028, 12, 40]} />
+          {iron}
+        </mesh>
+        {Array.from({ length: arms }).map((_, i) => {
+          const a = (i / arms) * Math.PI * 2;
+          return (
+            <mesh key={`arm${i}`} position={[(Math.cos(a) * R) / 2, 0, (Math.sin(a) * R) / 2]} rotation={[0, -a, 0]}>
+              <boxGeometry args={[R, 0.02, 0.02]} />
+              {iron}
+            </mesh>
+          );
+        })}
+        {Array.from({ length: arms }).map((_, i) => {
+          const a = (i / arms) * Math.PI * 2;
+          const x = Math.cos(a) * R;
+          const z = Math.sin(a) * R;
+          return (
+            <group key={`c${i}`} position={[x, 0, z]}>
+              <mesh position={[0, 0.06, 0]}>
+                <cylinderGeometry args={[0.018, 0.018, 0.14, 8]} />
+                {iron}
+              </mesh>
+              <mesh position={[0, 0.16, 0]}>
+                <cylinderGeometry args={[0.03, 0.025, 0.1, 10]} />
+                <meshStandardMaterial color="#e6d9b0" roughness={0.7} />
+              </mesh>
+              <mesh position={[0, 0.25, 0]}>
+                <sphereGeometry args={[0.035, 12, 12]} />
+                <meshStandardMaterial color="#fff0b0" emissive="#ffd27a" emissiveIntensity={1.7} />
+              </mesh>
+            </group>
+          );
+        })}
+      </group>
+      <pointLight ref={l} position={[0, -DROP, 0]} color="#ffce86" intensity={5.5} distance={15} decay={1.5} />
+    </group>
+  );
+}
+
+function WallSconce({ position, rotationY = 0 }: { position: [number, number, number]; rotationY?: number }) {
+  const f = useRef<THREE.MeshStandardMaterial>(null);
+  useFrame((s) => {
+    if (f.current) f.current.emissiveIntensity = 1.3 + Math.sin(s.clock.elapsedTime * 8 + position[0] * 3) * 0.35;
+  });
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      <mesh position={[0, 0, 0.04]}>
+        <boxGeometry args={[0.08, 0.2, 0.06]} />
+        <meshStandardMaterial color="#2a1f12" metalness={0.6} roughness={0.4} />
+      </mesh>
+      <mesh position={[0, 0.13, 0.12]} rotation={[Math.PI / 2.4, 0, 0]}>
+        <cylinderGeometry args={[0.03, 0.025, 0.12, 10]} />
+        <meshStandardMaterial color="#7a6a40" metalness={0.7} roughness={0.4} />
+      </mesh>
+      <mesh position={[0, 0.22, 0.16]}>
+        <cylinderGeometry args={[0.02, 0.024, 0.12, 10]} />
+        <meshStandardMaterial color="#e8dcb8" roughness={0.7} />
+      </mesh>
+      <mesh position={[0, 0.31, 0.16]}>
+        <sphereGeometry args={[0.045, 12, 12]} />
+        {/* emissive only — keeps the dynamic-light count safe alongside the
+            per-painting spotlights; the chandelier + desk lamps light the room */}
+        <meshStandardMaterial ref={f} color="#fff0b0" emissive="#ffcf80" emissiveIntensity={1.5} />
+      </mesh>
+    </group>
+  );
+}
+
+function Globe({ position }: { position: [number, number, number] }) {
+  const ball = useRef<THREE.Mesh>(null);
+  const tex = useGlobeTexture();
+  useFrame((_, dt) => {
+    if (ball.current) ball.current.rotation.y += dt * 0.15;
+  });
+  const brass = <meshStandardMaterial color="#7a5a2a" metalness={0.8} roughness={0.4} />;
+  return (
+    <group position={position}>
+      {[0, 1, 2].map((i) => {
+        const a = (i / 3) * Math.PI * 2;
+        return (
+          <mesh key={i} position={[Math.cos(a) * 0.16, 0.3, Math.sin(a) * 0.16]} rotation={[0, -a, 0.16]} castShadow>
+            <cylinderGeometry args={[0.018, 0.022, 0.62, 8]} />
+            {brass}
+          </mesh>
+        );
+      })}
+      <mesh position={[0, 0.62, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.27, 0.012, 8, 32]} />
+        {brass}
+      </mesh>
+      <mesh ref={ball} position={[0, 0.62, 0]} rotation={[0, 0, 0.4]} castShadow>
+        <sphereGeometry args={[0.24, 32, 24]} />
+        <meshStandardMaterial map={tex} roughness={0.8} />
+      </mesh>
+    </group>
+  );
+}
+
+function BookStack({ position, rotationY = 0 }: { position: [number, number, number]; rotationY?: number }) {
+  const cols = ["#5b2a22", "#3a4a2f", "#2c3a52", "#6b4a2a"];
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      {[0, 1, 2, 3].map((i) => (
+        <mesh key={i} position={[Math.sin(i * 2) * 0.02, 0.04 + i * 0.07, 0]} rotation={[0, i * 0.22, 0]} castShadow>
+          <boxGeometry args={[0.34 - i * 0.02, 0.06, 0.26]} />
+          <meshStandardMaterial color={cols[i % cols.length]} roughness={0.8} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/** Heavy drapes over a dark window — the LoF "covered window" mood. */
+function Curtain({ position, rotationY = 0, height }: { position: [number, number, number]; rotationY?: number; height: number }) {
+  const fabric = "#3a2230";
+  const fabricDark = "#2a1822";
+  const h = height - 0.3;
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      {/* dark glass behind */}
+      <mesh position={[0, h / 2 + 0.15, 0.0]}>
+        <planeGeometry args={[0.95, h * 0.85]} />
+        <meshStandardMaterial color="#0a0a12" roughness={0.35} metalness={0.25} />
+      </mesh>
+      {/* window muntins */}
+      <mesh position={[0, h / 2 + 0.15, 0.01]}>
+        <boxGeometry args={[0.03, h * 0.85, 0.02]} />
+        <meshStandardMaterial color="#1a1208" />
+      </mesh>
+      <mesh position={[0, h / 2 + 0.15, 0.01]}>
+        <boxGeometry args={[0.95, 0.03, 0.02]} />
+        <meshStandardMaterial color="#1a1208" />
+      </mesh>
+      {/* pelmet */}
+      <mesh position={[0, height - 0.25, 0.1]}>
+        <boxGeometry args={[1.7, 0.32, 0.14]} />
+        <meshStandardMaterial color={fabricDark} roughness={0.95} />
+      </mesh>
+      {/* drape folds */}
+      {[-0.66, -0.42, 0.42, 0.66].map((x, i) => (
+        <mesh key={i} position={[x, h / 2 + 0.05, 0.06]}>
+          <boxGeometry args={[0.24, h, 0.08]} />
+          <meshStandardMaterial color={i === 1 || i === 2 ? fabricDark : fabric} roughness={0.95} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/** Places all baroque furniture relative to the procedurally-sized room. */
+function BaroqueScenery({ size, slots, theme }: { size: number; slots: Slot[]; theme: RoomTheme }) {
+  const half = size / 2;
+  const wallLen = size - 2 * MARGIN;
+  const bookTexs = useBookTextures();
+  const rugTex = useRugTexture();
+  const shelfW = Math.min(2.1, MARGIN * 0.8 + 0.3);
+  const shelfH = CEILING - 0.5;
+  const D = 0.34;
+
+  useMemo(() => {
+    bookTexs.forEach((t) => t.repeat.set(Math.max(1, shelfW / 1.9), 1));
+  }, [bookTexs, shelfW]);
+
+  // same four walls layoutRoom uses
+  const walls = [
+    { rotY: 0, base: new THREE.Vector3(0, 0, -half + 0.12), along: new THREE.Vector3(1, 0, 0) },
+    { rotY: -Math.PI / 2, base: new THREE.Vector3(half - 0.12, 0, 0), along: new THREE.Vector3(0, 0, 1) },
+    { rotY: Math.PI, base: new THREE.Vector3(0, 0, half - 0.12), along: new THREE.Vector3(-1, 0, 0) },
+    { rotY: Math.PI / 2, base: new THREE.Vector3(-half + 0.12, 0, 0), along: new THREE.Vector3(0, 0, -1) },
+  ];
+
+  // bookshelves (or curtains on the entrance wall) in the empty margins
+  const shelfNodes: React.ReactNode[] = [];
+  walls.forEach((w, wi) => {
+    const inward = new THREE.Vector3(Math.sin(w.rotY), 0, Math.cos(w.rotY));
+    const isWindowWall = wi === 2; // +z entrance wall gets curtained windows
+    [-1, 1].forEach((sgn) => {
+      const t = sgn * (wallLen / 2 + MARGIN / 2 - 0.1);
+      const p = w.base.clone().addScaledVector(w.along, t).addScaledVector(inward, D / 2 - 0.02);
+      if (isWindowWall) {
+        const pc = w.base.clone().addScaledVector(w.along, t).addScaledVector(inward, 0.08);
+        shelfNodes.push(
+          <Curtain key={`cur${wi}${sgn}`} position={[pc.x, 0, pc.z]} rotationY={w.rotY} height={CEILING} />
+        );
+      } else {
+        shelfNodes.push(
+          <Bookshelf
+            key={`bs${wi}${sgn}`}
+            position={[p.x, 0, p.z]}
+            rotationY={w.rotY}
+            width={shelfW}
+            height={shelfH}
+            textures={bookTexs}
+            seed={wi * 2 + (sgn > 0 ? 1 : 0)}
+          />
+        );
+      }
+    });
+  });
+
+  // wall sconces at the midpoints between adjacent paintings on each wall
+  const byWall = new Map<number, Slot[]>();
+  for (const s of slots) {
+    const k = Math.round(s.rotationY * 100);
+    const arr = byWall.get(k);
+    if (arr) arr.push(s);
+    else byWall.set(k, [s]);
+  }
+  const sconces: { pos: [number, number, number]; rotY: number }[] = [];
+  byWall.forEach((arr) => {
+    const horiz = Math.abs((((arr[0].rotationY % Math.PI) + Math.PI) % Math.PI)) < 0.1;
+    arr.sort((a, b) => (horiz ? a.position[0] - b.position[0] : a.position[2] - b.position[2]));
+    for (let i = 0; i < arr.length - 1; i++) {
+      const a = arr[i].position;
+      const b = arr[i + 1].position;
+      sconces.push({ pos: [(a[0] + b[0]) / 2, 1.78, (a[2] + b[2]) / 2], rotY: arr[i].rotationY });
+    }
+  });
+
+  return (
+    <group>
+      {shelfNodes}
+      {sconces.map((sc, i) => (
+        <WallSconce key={`sc${i}`} position={sc.pos} rotationY={sc.rotY} />
+      ))}
+
+      {/* centrepiece: rug, desk, lamps, stool */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, 0.1]}>
+        <planeGeometry args={[Math.min(6.5, size * 0.5), Math.min(4.4, size * 0.34)]} />
+        <meshStandardMaterial map={rugTex} roughness={0.92} />
+      </mesh>
+      <Desk position={[0, 0, 0]} theme={theme} />
+      <TableLamp position={[-0.62, 0.83, 0.18]} />
+      <TableLamp position={[0.62, 0.83, 0.18]} />
+      <Stool position={[0, 0, 0.95]} theme={theme} />
+
+      <Chandelier y={CEILING} />
+
+      {/* corner details */}
+      <Globe position={[half - 1.5, 0, -half + 1.5]} />
+      <BookStack position={[-half + 1.4, 0, half - 1.5]} rotationY={0.4} />
+      <BookStack position={[half - 1.6, 0, half - 1.7]} rotationY={-0.6} />
+    </group>
+  );
+}
+
 function HungPainting({
   slot,
   lightColor,
@@ -434,11 +1068,27 @@ function HungPainting({
   );
 }
 
-function Room({ size, theme }: { size: number; theme: RoomTheme }) {
+function Room({
+  size,
+  theme,
+  paneled = false,
+  showBenches = true,
+}: {
+  size: number;
+  theme: RoomTheme;
+  paneled?: boolean;
+  showBenches?: boolean;
+}) {
   const half = size / 2;
   const floorTex = useFloorTexture(theme, size);
+  const wallTex = useWoodPanelTexture(paneled, size);
   const wallMat = (
-    <meshStandardMaterial color={theme.wall} roughness={0.92} metalness={0.02} />
+    <meshStandardMaterial
+      color={paneled ? "#ffffff" : theme.wall}
+      map={wallTex ?? undefined}
+      roughness={paneled ? 0.82 : 0.92}
+      metalness={paneled ? 0.05 : 0.02}
+    />
   );
   return (
     <group>
@@ -509,8 +1159,8 @@ function Room({ size, theme }: { size: number; theme: RoomTheme }) {
         ] as const).map(([x, z], i) => (
           <Column key={i} theme={theme} position={[x, 0, z]} />
         ))}
-      <Bench theme={theme} position={[0, 0, 0]} />
-      {size > 18 && (
+      {showBenches && <Bench theme={theme} position={[0, 0, 0]} />}
+      {showBenches && size > 18 && (
         <>
           <Bench theme={theme} position={[0, 0, -size / 4]} rotationY={Math.PI / 2} />
           <Bench theme={theme} position={[0, 0, size / 4]} rotationY={Math.PI / 2} />
@@ -750,7 +1400,9 @@ export default function Museum({
   const { size, slots } = useMemo(() => layoutRoom(paintings), [paintings]);
   const theme = useMemo(() => themeFor(period.slug), [period.slug]);
   const isTouch = useIsTouch();
-  const [lightMode, setLightMode] = useState<LightMode>("normal");
+  const [lightMode, setLightMode] = useState<LightMode>(
+    period.slug === "baroque" ? "mysterious" : "normal"
+  );
   const [locked, setLocked] = useState(false);
   const [entered, setEntered] = useState(false); // touch equivalent of pointer-lock
   const [inspecting, setInspecting] = useState<Painting | null>(null);
@@ -833,7 +1485,15 @@ export default function Museum({
         <hemisphereLight intensity={preset.hemi} color="#6a6874" groundColor="#3a3228" />
         <pointLight position={[0, CEILING - 0.4, 0]} intensity={preset.point} distance={28} decay={1.8} color={lightColor} />
         <ExposureController exposure={preset.exposure} />
-        <Room size={size} theme={theme} />
+        <Room
+          size={size}
+          theme={theme}
+          paneled={period.slug === "baroque"}
+          showBenches={period.slug !== "baroque"}
+        />
+        {period.slug === "baroque" && (
+          <BaroqueScenery size={size} slots={slots} theme={theme} />
+        )}
         {slots.map((s) => (
           <HungPainting
             key={s.painting.id}
