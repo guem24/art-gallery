@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { MeshReflectorMaterial, PointerLockControls, Text } from "@react-three/drei";
+import { Clone, MeshReflectorMaterial, PointerLockControls, Text, useGLTF } from "@react-three/drei";
 import type { PointerLockControls as PLCImpl } from "three-stdlib";
 import * as THREE from "three";
 import gsap from "gsap";
@@ -359,46 +359,54 @@ function useWoodPanelTexture(enabled: boolean, size: number) {
   }, [enabled, size]);
 }
 
-/** Three rows of richly-coloured book spines for the shelves. */
-function useBookTextures(): THREE.Texture[] {
-  return useMemo(() => {
-    const palette = ["#5b2a22", "#6b4a2a", "#2f3b2a", "#243a4e", "#3a2236", "#6e5a2c", "#732d24", "#28415a"];
-    const out: THREE.Texture[] = [];
-    for (let s = 0; s < 3; s++) {
-      const c = document.createElement("canvas");
-      c.width = 1024;
-      c.height = 256;
-      const ctx = c.getContext("2d")!;
-      ctx.fillStyle = "#160f08";
-      ctx.fillRect(0, 0, 1024, 256);
-      let x = 3;
-      while (x < 1020) {
-        const w = 14 + Math.random() * 42;
-        const top = 8 + Math.random() * 34; // varied book heights
-        const col = palette[Math.floor(Math.random() * palette.length)];
-        ctx.fillStyle = col;
-        ctx.fillRect(x, top, w - 3, 256 - top - 5);
-        const grad = ctx.createLinearGradient(x, 0, x + w, 0);
-        grad.addColorStop(0, "rgba(255,255,255,0.14)");
-        grad.addColorStop(0.5, "rgba(0,0,0,0)");
-        grad.addColorStop(1, "rgba(0,0,0,0.3)");
-        ctx.fillStyle = grad;
-        ctx.fillRect(x, top, w - 3, 256 - top - 5);
-        if (Math.random() > 0.4) {
-          ctx.fillStyle = "rgba(201,169,106,0.7)";
-          ctx.fillRect(x + 2, top + (256 - top) * 0.28, w - 7, 3);
-          ctx.fillRect(x + 2, top + (256 - top) * 0.4, w - 7, 2);
-        }
-        x += w;
-      }
-      const t = new THREE.CanvasTexture(c);
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.anisotropy = 8;
-      out.push(t);
-    }
-    return out;
-  }, []);
+// Real GLB bookcases (CC-BY, credited in public/models/bookshelfs/credits).
+// NB: don't call useGLTF.preload() at module scope — it runs during SSR and
+// the glTF loader hangs on the browser-relative URL in Node. The models load
+// on demand inside the (client-only) Canvas via useGLTF + Suspense.
+const BOOKSHELF_MODELS = [
+  "/models/bookshelfs/antique_wooden_bookcase_-_game_model.glb", // Lorenzo Drago
+  "/models/bookshelfs/bookshelf_dark_wood_w_books.glb", // Tigrotto
+] as const;
+
+/**
+ * Loads a glTF model and fits it into a target box: uniformly scaled to the
+ * tightest of maxW/maxH/maxD, horizontally centred, and sitting on the floor.
+ * `faceFlip` rotates it 180° if the model's front points the wrong way.
+ */
+function GltfFurniture({
+  url,
+  position,
+  rotationY = 0,
+  maxW,
+  maxH,
+  maxD,
+  faceFlip = false,
+}: {
+  url: string;
+  position: [number, number, number];
+  rotationY?: number;
+  maxW: number;
+  maxH: number;
+  maxD: number;
+  faceFlip?: boolean;
+}) {
+  const { scene } = useGLTF(url);
+  const fit = useMemo(() => {
+    const box = new THREE.Box3().setFromObject(scene);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const scale = Math.min(maxW / size.x, maxH / size.y, maxD / size.z);
+    return { scale, cx: center.x, cz: center.z, minY: box.min.y };
+  }, [scene, maxW, maxH, maxD]);
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      <group scale={fit.scale} rotation={[0, faceFlip ? Math.PI : 0, 0]}>
+        <group position={[-fit.cx, -fit.minY, -fit.cz]}>
+          <Clone object={scene} />
+        </group>
+      </group>
+    </group>
+  );
 }
 
 /** Worn oriental rug for under the desk. */
@@ -467,82 +475,7 @@ function useGlobeTexture() {
 }
 
 const WOOD_DARK = "#2a1d10";
-const WOOD_MID = "#3a2a1a";
 
-function Bookshelf({
-  position,
-  rotationY = 0,
-  width,
-  height,
-  textures,
-  seed = 0,
-}: {
-  position: [number, number, number];
-  rotationY?: number;
-  width: number;
-  height: number;
-  textures: THREE.Texture[];
-  seed?: number;
-}) {
-  const D = 0.34;
-  const shelves = Math.max(4, Math.round(height / 0.7));
-  const inner = height - 0.32;
-  const gap = inner / shelves;
-  const leanCols = ["#6b2f24", "#3a4a2f", "#2c3a52", "#7a5a2a"];
-  const wood = <meshStandardMaterial color={WOOD_MID} roughness={0.68} metalness={0.06} />;
-  return (
-    <group position={position} rotation={[0, rotationY, 0]}>
-      {/* carcass */}
-      <mesh position={[0, height / 2, -D / 2 + 0.02]} receiveShadow>
-        <boxGeometry args={[width, height, 0.04]} />
-        {wood}
-      </mesh>
-      <mesh position={[-width / 2, height / 2, 0]} castShadow>
-        <boxGeometry args={[0.07, height, D]} />
-        {wood}
-      </mesh>
-      <mesh position={[width / 2, height / 2, 0]} castShadow>
-        <boxGeometry args={[0.07, height, D]} />
-        {wood}
-      </mesh>
-      <mesh position={[0, 0.09, 0]} castShadow>
-        <boxGeometry args={[width + 0.1, 0.18, D + 0.04]} />
-        <meshStandardMaterial color={WOOD_DARK} roughness={0.6} />
-      </mesh>
-      <mesh position={[0, height - 0.05, 0]} castShadow>
-        <boxGeometry args={[width + 0.18, 0.16, D + 0.1]} />
-        <meshStandardMaterial color={WOOD_DARK} roughness={0.55} metalness={0.08} />
-      </mesh>
-      {/* shelves */}
-      {Array.from({ length: shelves + 1 }).map((_, i) => (
-        <mesh key={`s${i}`} position={[0, 0.18 + i * gap, 0]} castShadow>
-          <boxGeometry args={[width - 0.06, 0.05, D - 0.03]} />
-          {wood}
-        </mesh>
-      ))}
-      {/* books */}
-      {Array.from({ length: shelves }).map((_, i) => {
-        const tex = textures[(i + seed) % textures.length];
-        const y = 0.18 + i * gap + gap / 2;
-        const bh = gap - 0.13;
-        const lx = (Math.sin(i * 12.9 + seed * 3.7) * 0.5) * (width / 2 - 0.35);
-        return (
-          <group key={`b${i}`}>
-            <mesh position={[0, y, D / 2 - 0.07]}>
-              <planeGeometry args={[width - 0.13, bh]} />
-              <meshStandardMaterial map={tex} roughness={0.85} metalness={0} />
-            </mesh>
-            {/* one leaning hardback for depth */}
-            <mesh position={[lx, y - bh / 2 + bh * 0.46, D / 2 - 0.13]} rotation={[0, 0, 0.09]} castShadow>
-              <boxGeometry args={[0.12, bh * 0.82, 0.16]} />
-              <meshStandardMaterial color={leanCols[(i + seed) % leanCols.length]} roughness={0.8} />
-            </mesh>
-          </group>
-        );
-      })}
-    </group>
-  );
-}
 
 function TableLamp({ position }: { position: [number, number, number] }) {
   const ref = useRef<THREE.PointLight>(null);
@@ -836,15 +769,9 @@ function Curtain({ position, rotationY = 0, height }: { position: [number, numbe
 function BaroqueScenery({ size, slots, theme }: { size: number; slots: Slot[]; theme: RoomTheme }) {
   const half = size / 2;
   const wallLen = size - 2 * MARGIN;
-  const bookTexs = useBookTextures();
   const rugTex = useRugTexture();
-  const shelfW = Math.min(2.1, MARGIN * 0.8 + 0.3);
-  const shelfH = CEILING - 0.5;
-  const D = 0.34;
-
-  useMemo(() => {
-    bookTexs.forEach((t) => t.repeat.set(Math.max(1, shelfW / 1.9), 1));
-  }, [bookTexs, shelfW]);
+  const shelfMaxW = Math.min(2.3, MARGIN * 0.9 + 0.4);
+  const shelfMaxH = CEILING - 0.5;
 
   // same four walls layoutRoom uses
   const walls = [
@@ -854,29 +781,30 @@ function BaroqueScenery({ size, slots, theme }: { size: number; slots: Slot[]; t
     { rotY: Math.PI / 2, base: new THREE.Vector3(-half + 0.12, 0, 0), along: new THREE.Vector3(0, 0, -1) },
   ];
 
-  // bookshelves (or curtains on the entrance wall) in the empty margins
+  // real GLB bookcases (alternating the two models) tucked into the empty
+  // wall margins; the +z entrance wall gets curtained windows instead
   const shelfNodes: React.ReactNode[] = [];
   walls.forEach((w, wi) => {
     const inward = new THREE.Vector3(Math.sin(w.rotY), 0, Math.cos(w.rotY));
-    const isWindowWall = wi === 2; // +z entrance wall gets curtained windows
-    [-1, 1].forEach((sgn) => {
+    const isWindowWall = wi === 2;
+    [-1, 1].forEach((sgn, si) => {
       const t = sgn * (wallLen / 2 + MARGIN / 2 - 0.1);
-      const p = w.base.clone().addScaledVector(w.along, t).addScaledVector(inward, D / 2 - 0.02);
       if (isWindowWall) {
         const pc = w.base.clone().addScaledVector(w.along, t).addScaledVector(inward, 0.08);
         shelfNodes.push(
           <Curtain key={`cur${wi}${sgn}`} position={[pc.x, 0, pc.z]} rotationY={w.rotY} height={CEILING} />
         );
       } else {
+        const p = w.base.clone().addScaledVector(w.along, t).addScaledVector(inward, 0.4);
         shelfNodes.push(
-          <Bookshelf
+          <GltfFurniture
             key={`bs${wi}${sgn}`}
+            url={BOOKSHELF_MODELS[(wi + si) % BOOKSHELF_MODELS.length]}
             position={[p.x, 0, p.z]}
             rotationY={w.rotY}
-            width={shelfW}
-            height={shelfH}
-            textures={bookTexs}
-            seed={wi * 2 + (sgn > 0 ? 1 : 0)}
+            maxW={shelfMaxW}
+            maxH={shelfMaxH}
+            maxD={0.55}
           />
         );
       }
@@ -917,7 +845,7 @@ function BaroqueScenery({ size, slots, theme }: { size: number; slots: Slot[]; t
           decay={1.7}
         />
       ))}
-      {shelfNodes}
+      <Suspense fallback={null}>{shelfNodes}</Suspense>
       {sconces.map((sc, i) => (
         <WallSconce key={`sc${i}`} position={sc.pos} rotationY={sc.rotY} />
       ))}
