@@ -526,10 +526,22 @@ function FlickerLight({
  * ========================================================================== */
 
 const RM_MODEL = "/models/room/library.glb";
-// re-origin library.glb: recentre X/Z and drop the floor to y=0
-const RM_OFFSET: [number, number, number] = [0.57, -2.14, 0.36];
-// walkable aisle inside the room (keeps the player off the easels + walls)
-const RM_BOUNDS = { minX: -0.85, maxX: 0.85, minZ: -1.6, maxZ: 1.6 };
+// measured bounding box of library.glb, in the model's own units
+const RM_BBOX = { cx: -0.57, cz: -0.36, minY: 2.14, sx: 4.48, sy: 3.0, sz: 4.82 };
+// The model is authored small (3-unit ceiling) but depicts a GRAND library,
+// so at 1 unit = 1 m everything looks miniature. Scale the whole room up to a
+// realistic grand-library ceiling height — one number to tune the feel.
+const RM_TARGET_CEILING = 6.5;
+const RM_SCALE = RM_TARGET_CEILING / RM_BBOX.sy; // ~2.17×
+const RM_HALF_X = (RM_BBOX.sx / 2) * RM_SCALE; // world half-width  ~4.9 m
+const RM_HALF_Z = (RM_BBOX.sz / 2) * RM_SCALE; // world half-depth  ~5.2 m
+// walkable area = interior minus a margin so the player can't reach the walls
+const RM_BOUNDS = {
+  minX: -(RM_HALF_X - 1.2),
+  maxX: RM_HALF_X - 1.2,
+  minZ: -(RM_HALF_Z - 1.2),
+  maxZ: RM_HALF_Z - 1.2,
+};
 
 /** A procedural wooden easel holding one painting (clickable to inspect). */
 function EaselPainting({
@@ -637,24 +649,31 @@ function RoomModelGallery({
   const easels = useMemo(() => {
     const shown = paintings.slice(0, 8);
     const perSide = Math.max(1, Math.ceil(shown.length / 2));
-    const zAt = (i: number) => (perSide === 1 ? 0 : 1.3 - (2.6 * i) / (perSide - 1));
+    const zMax = RM_HALF_Z - 1.8; // keep end easels off the back/front walls
+    const zAt = (i: number) => (perSide === 1 ? 0 : zMax - (2 * zMax * i) / (perSide - 1));
+    const xAt = RM_HALF_X * 0.46; // two rows flanking a wide central aisle
     return shown.map((p, i) => {
       const side = i % 2 === 0 ? -1 : 1; // alternate left / right
       const idx = Math.floor(i / 2);
       return {
         p,
-        position: [side * 1.15, 0, zAt(idx)] as [number, number, number],
+        position: [side * xAt, 0, zAt(idx)] as [number, number, number],
         rotationY: side < 0 ? Math.PI / 2 : -Math.PI / 2, // face the aisle
       };
     });
   }, [paintings]);
+  const lightY = RM_TARGET_CEILING - 1.4;
   return (
     <group>
-      <primitive object={scene} position={RM_OFFSET} />
-      {/* the room model ships no lights — add warm interior fill */}
-      <pointLight position={[0, 2.7, 0]} intensity={preset.point * 0.4 + 6} distance={8} decay={1.7} color="#ffe2b0" />
-      <pointLight position={[0, 2.4, 1.4]} intensity={5} distance={6} decay={1.8} color="#ffd9a0" />
-      <pointLight position={[0, 2.4, -1.4]} intensity={5} distance={6} decay={1.8} color="#ffd9a0" />
+      {/* scale the whole room up around the origin, after re-origining it to
+          floor=0 / centred in the model's own units */}
+      <group scale={RM_SCALE}>
+        <primitive object={scene} position={[-RM_BBOX.cx, -RM_BBOX.minY, -RM_BBOX.cz]} />
+      </group>
+      {/* the room model ships no lights — add warm interior fill, sized to room */}
+      <pointLight position={[0, lightY, 0]} intensity={preset.point * 0.3 + 12} distance={RM_HALF_X * 4} decay={1.5} color="#ffe2b0" />
+      <pointLight position={[0, lightY - 0.6, RM_HALF_Z * 0.5]} intensity={9} distance={RM_HALF_X * 3} decay={1.7} color="#ffd9a0" />
+      <pointLight position={[0, lightY - 0.6, -RM_HALF_Z * 0.5]} intensity={9} distance={RM_HALF_X * 3} decay={1.7} color="#ffd9a0" />
       {easels.map((e) => (
         <EaselPainting key={e.p.id} painting={e.p} position={e.position} rotationY={e.rotationY} onInspect={onInspect} />
       ))}
@@ -1571,7 +1590,7 @@ export default function Museum({
     <main style={{ position: "fixed", inset: 0 }}>
       <Canvas
         shadows={{ type: THREE.PCFSoftShadowMap }}
-        camera={{ position: useRoomModel ? [0, EYE, 1.5] : [0, EYE, size / 2 - 2.5], fov: 70 }}
+        camera={{ position: useRoomModel ? [0, EYE, RM_BOUNDS.maxZ - 0.3] : [0, EYE, size / 2 - 2.5], fov: 70 }}
         dpr={[1, 1.5]}
         gl={{ antialias: true, powerPreference: "high-performance" }}
         onCreated={({ gl }) => {
