@@ -6,6 +6,21 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { MeshReflectorMaterial, Sparkles, Text } from "@react-three/drei";
 import * as THREE from "three";
 import gsap from "gsap";
+import { useIsTouch, useIsLandscape } from "@/lib/useDevice";
+
+/** On phones held sideways, ask the visitor to rotate upright. */
+function RotatePrompt() {
+  const isTouch = useIsTouch();
+  const landscape = useIsLandscape();
+  if (!isTouch || !landscape) return null;
+  return (
+    <div className="rotate-prompt">
+      <div className="rotate-icon" />
+      <p className="rotate-title font-display">Please hold your phone upright</p>
+      <p className="rotate-sub">The museum is best experienced in portrait</p>
+    </div>
+  );
+}
 
 interface PortalSpec {
   key: string;
@@ -244,7 +259,9 @@ export default function Landing({ surpriseSlug }: { surpriseSlug: string | null 
         </p>
       </div>
 
-      <div className="timeline-hint">Click a door to step through</div>
+      <div className="timeline-hint">Tap a door to step through</div>
+
+      <RotatePrompt />
 
       <div
         ref={veilRef}

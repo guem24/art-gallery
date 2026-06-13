@@ -8,6 +8,7 @@ import * as THREE from "three";
 import gsap from "gsap";
 import type { Artist, Painting, Period } from "@/db/queries";
 import { useSafeTexture } from "@/lib/useSafeTexture";
+import { useIsTouch } from "@/lib/useDevice";
 
 const EYE = 1.65;
 const CEILING = 4.2;
@@ -522,9 +523,11 @@ function Room({ size, theme }: { size: number; theme: RoomTheme }) {
 function Player({
   size,
   enabled,
+  moveRef,
 }: {
   size: number;
   enabled: boolean;
+  moveRef?: React.MutableRefObject<{ x: number; y: number }>;
 }) {
   const { camera } = useThree();
   const keys = useRef<Record<string, boolean>>({});
@@ -556,6 +559,14 @@ function Player({
     if (k["KeyS"] || k["ArrowDown"]) wish.sub(fwd);
     if (k["KeyD"] || k["ArrowRight"]) wish.add(right);
     if (k["KeyA"] || k["ArrowLeft"]) wish.sub(right);
+
+    // touch joystick: x = strafe, y = forward (already normalized -1..1)
+    const m = moveRef?.current;
+    if (m && (m.x !== 0 || m.y !== 0)) {
+      wish.addScaledVector(fwd, m.y);
+      wish.addScaledVector(right, m.x);
+    }
+
     if (wish.lengthSq() > 0) wish.normalize().multiplyScalar(speed);
 
     vel.current.lerp(wish, 1 - Math.exp(-dt * 10));
@@ -594,6 +605,139 @@ function ShadowBudget({ lights }: { lights: React.MutableRefObject<{ light: THRE
   return null;
 }
 
+/** Drag-anywhere-to-look for touch devices (replaces PointerLockControls).
+ *  Sets `dragRef` true once a drag exceeds a small threshold so a painting
+ *  tap isn't mistaken for the end of a look-drag. */
+function TouchLook({
+  enabled,
+  dragRef,
+}: {
+  enabled: boolean;
+  dragRef: React.MutableRefObject<boolean>;
+}) {
+  const { camera, gl } = useThree();
+  useEffect(() => {
+    const el = gl.domElement;
+    const euler = new THREE.Euler(0, 0, 0, "YXZ");
+    euler.setFromQuaternion(camera.quaternion);
+    let id: number | null = null;
+    let lastX = 0;
+    let lastY = 0;
+    let moved = 0;
+
+    const onStart = (e: TouchEvent) => {
+      if (!enabled || e.changedTouches.length === 0) return;
+      const t = e.changedTouches[0];
+      id = t.identifier;
+      lastX = t.clientX;
+      lastY = t.clientY;
+      moved = 0;
+      dragRef.current = false;
+    };
+    const onMove = (e: TouchEvent) => {
+      if (!enabled || id === null) return;
+      const t = Array.from(e.touches).find((x) => x.identifier === id);
+      if (!t) return;
+      const dx = t.clientX - lastX;
+      const dy = t.clientY - lastY;
+      lastX = t.clientX;
+      lastY = t.clientY;
+      moved += Math.abs(dx) + Math.abs(dy);
+      if (moved > 8) dragRef.current = true;
+      euler.y -= dx * 0.005;
+      euler.x -= dy * 0.005;
+      euler.x = THREE.MathUtils.clamp(euler.x, -Math.PI / 2 + 0.05, Math.PI / 2 - 0.05);
+      camera.quaternion.setFromEuler(euler);
+    };
+    const onEnd = (e: TouchEvent) => {
+      if (Array.from(e.touches).some((x) => x.identifier === id)) return;
+      id = null;
+    };
+
+    el.addEventListener("touchstart", onStart, { passive: true });
+    el.addEventListener("touchmove", onMove, { passive: true });
+    el.addEventListener("touchend", onEnd, { passive: true });
+    el.addEventListener("touchcancel", onEnd, { passive: true });
+    return () => {
+      el.removeEventListener("touchstart", onStart);
+      el.removeEventListener("touchmove", onMove);
+      el.removeEventListener("touchend", onEnd);
+      el.removeEventListener("touchcancel", onEnd);
+    };
+  }, [camera, gl, enabled, dragRef]);
+  return null;
+}
+
+/** On-screen movement joystick (bottom-right) for touch devices. Writes a
+ *  normalized {x,y} into `moveRef` that the Player reads each frame. */
+function Joystick({
+  moveRef,
+}: {
+  moveRef: React.MutableRefObject<{ x: number; y: number }>;
+}) {
+  const baseRef = useRef<HTMLDivElement>(null);
+  const [knob, setKnob] = useState({ x: 0, y: 0 });
+  const touchId = useRef<number | null>(null);
+
+  const update = (cx: number, cy: number) => {
+    const b = baseRef.current!.getBoundingClientRect();
+    const ox = b.left + b.width / 2;
+    const oy = b.top + b.height / 2;
+    let dx = cx - ox;
+    let dy = cy - oy;
+    const R = b.width / 2;
+    const dist = Math.hypot(dx, dy);
+    if (dist > R) {
+      dx = (dx / dist) * R;
+      dy = (dy / dist) * R;
+    }
+    setKnob({ x: dx, y: dy });
+    moveRef.current.x = dx / R;
+    moveRef.current.y = -dy / R; // pushing up walks forward
+  };
+
+  const reset = () => {
+    setKnob({ x: 0, y: 0 });
+    moveRef.current.x = 0;
+    moveRef.current.y = 0;
+    touchId.current = null;
+  };
+
+  const onStart = (e: React.TouchEvent) => {
+    const t = e.changedTouches[0];
+    touchId.current = t.identifier;
+    update(t.clientX, t.clientY);
+  };
+  const onMove = (e: React.TouchEvent) => {
+    const t = Array.from(e.changedTouches).find(
+      (x) => x.identifier === touchId.current
+    );
+    if (!t) return;
+    update(t.clientX, t.clientY);
+  };
+  const onEnd = (e: React.TouchEvent) => {
+    if (Array.from(e.touches).some((x) => x.identifier === touchId.current)) return;
+    reset();
+  };
+
+  return (
+    <div
+      ref={baseRef}
+      className="joystick"
+      onTouchStart={onStart}
+      onTouchMove={onMove}
+      onTouchEnd={onEnd}
+      onTouchCancel={onEnd}
+    >
+      <div className="joystick-ring" />
+      <div
+        className="joystick-knob"
+        style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }}
+      />
+    </div>
+  );
+}
+
 export default function Museum({
   artist,
   period,
@@ -605,12 +749,20 @@ export default function Museum({
 }) {
   const { size, slots } = useMemo(() => layoutRoom(paintings), [paintings]);
   const theme = useMemo(() => themeFor(period.slug), [period.slug]);
+  const isTouch = useIsTouch();
   const [lightMode, setLightMode] = useState<LightMode>("normal");
   const [locked, setLocked] = useState(false);
+  const [entered, setEntered] = useState(false); // touch equivalent of pointer-lock
   const [inspecting, setInspecting] = useState<Painting | null>(null);
   const controlsRef = useRef<PLCImpl | null>(null);
   const inspectRef = useRef<HTMLDivElement>(null);
   const lights = useRef<{ light: THREE.SpotLight; pos: THREE.Vector3 }[]>([]);
+  const moveRef = useRef({ x: 0, y: 0 });
+  const lookDragRef = useRef(false);
+
+  // active = "the player is walking the gallery" (pointer-locked on desktop,
+  // tapped-to-enter on touch)
+  const active = isTouch ? entered : locked;
 
   const registerLight = useCallback((light: THREE.SpotLight, pos: THREE.Vector3) => {
     if (!lights.current.some((e) => e.light === light)) {
@@ -619,6 +771,8 @@ export default function Museum({
   }, []);
 
   const onInspect = useCallback((p: Painting) => {
+    // ignore the tap that ends a look-drag on touch
+    if (lookDragRef.current) return;
     setInspecting(p);
     controlsRef.current?.unlock();
   }, []);
@@ -661,7 +815,7 @@ export default function Museum({
     }
   }, [inspecting]);
 
-  const showIntro = !locked && !inspecting;
+  const showIntro = !active && !inspecting;
 
   return (
     <main style={{ position: "fixed", inset: 0 }}>
@@ -691,17 +845,39 @@ export default function Museum({
             onInspect={onInspect}
           />
         ))}
-        <Player size={size} enabled={locked && !inspecting} />
-        <ShadowBudget lights={lights} />
-        <PointerLockControls
-          ref={controlsRef as any}
-          onLock={() => setLocked(true)}
-          onUnlock={() => setLocked(false)}
-          selector="#enter-museum"
+        <Player
+          size={size}
+          enabled={active && !inspecting}
+          moveRef={isTouch ? moveRef : undefined}
         />
+        <ShadowBudget lights={lights} />
+        {isTouch ? (
+          <TouchLook enabled={entered && !inspecting} dragRef={lookDragRef} />
+        ) : (
+          <PointerLockControls
+            ref={controlsRef as any}
+            onLock={() => setLocked(true)}
+            onUnlock={() => setLocked(false)}
+            selector="#enter-museum"
+          />
+        )}
       </Canvas>
 
-      {locked && !inspecting && <div className="crosshair" />}
+      {active && !inspecting && !isTouch && <div className="crosshair" />}
+
+      {isTouch && entered && !inspecting && (
+        <Joystick moveRef={moveRef} />
+      )}
+
+      {isTouch && entered && !inspecting && (
+        <a
+          href="/timeline"
+          className="btn hud"
+          style={{ top: "3vh", left: "3vw", padding: "0.5rem 1rem" }}
+        >
+          ← Timeline
+        </a>
+      )}
 
       {!inspecting && (
         <div className="light-switch">
@@ -719,17 +895,29 @@ export default function Museum({
       )}
 
       {showIntro && (
-        <div className="museum-intro" id="enter-museum">
+        <div
+          className="museum-intro"
+          id="enter-museum"
+          onClick={isTouch ? () => setEntered(true) : undefined}
+        >
           <p style={{ letterSpacing: "0.45em", fontSize: "0.7rem", color: "var(--gold)", textTransform: "uppercase" }}>
             {period.name} · {period.startYear}–{period.endYear}
           </p>
           <h1 className="font-display">The {artist.name} Gallery</h1>
-          <p className="controls-hint">
-            W A S D — walk &nbsp;·&nbsp; Mouse — look &nbsp;·&nbsp; Shift — stride
-            <br />
-            Click a painting to step closer &nbsp;·&nbsp; L — lighting &nbsp;·&nbsp; Esc — release the mouse
-          </p>
-          <span className="btn">Click anywhere to enter</span>
+          {isTouch ? (
+            <p className="controls-hint">
+              Joystick — walk &nbsp;·&nbsp; Drag the screen — look
+              <br />
+              Tap a painting to step closer &nbsp;·&nbsp; Lighting switch top-right
+            </p>
+          ) : (
+            <p className="controls-hint">
+              W A S D — walk &nbsp;·&nbsp; Mouse — look &nbsp;·&nbsp; Shift — stride
+              <br />
+              Click a painting to step closer &nbsp;·&nbsp; L — lighting &nbsp;·&nbsp; Esc — release the mouse
+            </p>
+          )}
+          <span className="btn">{isTouch ? "Tap to enter" : "Click anywhere to enter"}</span>
           <a
             href="/timeline"
             className="btn"
