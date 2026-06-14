@@ -543,7 +543,12 @@ const RM_BOUNDS = {
   maxZ: RM_HALF_Z - 1.2,
 };
 
-/** A procedural wooden easel holding one painting (clickable to inspect). */
+const EASEL_MODEL = "/models/easels/wooden_easel_stand_-_game_asset.glb";
+const EASEL_TARGET_H = 1.85; // metres tall after scaling
+// where the canvas sits on the easel's ledge (tune to the model)
+const EASEL_PAINT = { y: 1.12, z: 0.16, tilt: -0.12 };
+
+/** A GLB wooden easel holding one painting on its ledge (clickable). */
 function EaselPainting({
   painting,
   position,
@@ -555,43 +560,37 @@ function EaselPainting({
   rotationY: number;
   onInspect: (p: Painting) => void;
 }) {
+  const { scene } = useGLTF(EASEL_MODEL);
+  const fit = useMemo(() => {
+    // the model ships two overlapping LODs — keep LOD0, hide the LOD1 dupe
+    scene.traverse((o) => {
+      if (o.name.includes("LOD1")) o.visible = false;
+    });
+    const box = new THREE.Box3().setFromObject(scene);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    return { scale: EASEL_TARGET_H / size.y, cx: center.x, cz: center.z, minY: box.min.y };
+  }, [scene]);
+
   const tex = useSafeTexture(painting.imageMediumUrl);
   const [hover, setHover] = useState(false);
   const aspect = painting.widthPx && painting.heightPx ? painting.widthPx / painting.heightPx : 0.78;
-  let w = 0.72;
+  let w = 0.6;
   let h = w / aspect;
-  if (h > 1.0) { h = 1.0; w = h * aspect; }
-  if (h < 0.5) { h = 0.5; w = h * aspect; }
-  const ledgeY = 0.92;
-  const cy = ledgeY + h / 2 + 0.04;
-  const F = 0.04;
+  if (h > 0.82) { h = 0.82; w = h * aspect; }
+  if (h < 0.42) { h = 0.42; w = h * aspect; }
+  const F = 0.035;
   const wood = <meshStandardMaterial color="#3a2a1a" roughness={0.7} metalness={0.05} />;
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
-      {/* A-frame legs + back support */}
-      <mesh position={[-0.32, 0.82, 0.05]} rotation={[0, 0, 0.14]} castShadow>
-        <cylinderGeometry args={[0.022, 0.028, 1.7, 8]} />
-        {wood}
-      </mesh>
-      <mesh position={[0.32, 0.82, 0.05]} rotation={[0, 0, -0.14]} castShadow>
-        <cylinderGeometry args={[0.022, 0.028, 1.7, 8]} />
-        {wood}
-      </mesh>
-      <mesh position={[0, 0.85, -0.4]} rotation={[0.32, 0, 0]} castShadow>
-        <cylinderGeometry args={[0.022, 0.028, 1.85, 8]} />
-        {wood}
-      </mesh>
-      {/* ledge the canvas rests on + top brace */}
-      <mesh position={[0, ledgeY, 0.08]} castShadow>
-        <boxGeometry args={[0.74, 0.05, 0.08]} />
-        {wood}
-      </mesh>
-      <mesh position={[0, 1.5, 0.02]}>
-        <boxGeometry args={[0.52, 0.04, 0.05]} />
-        {wood}
-      </mesh>
+      {/* the easel model: scaled to target height, floor-aligned, centred */}
+      <group scale={fit.scale}>
+        <group position={[-fit.cx, -fit.minY, -fit.cz]}>
+          <Clone object={scene} />
+        </group>
+      </group>
       {/* the painting, leaning back on the ledge */}
-      <group position={[0, cy, 0.08]} rotation={[-0.1, 0, 0]}>
+      <group position={[0, EASEL_PAINT.y, EASEL_PAINT.z]} rotation={[EASEL_PAINT.tilt, 0, 0]}>
         <mesh position={[0, h / 2 + F / 2, 0]}>
           <boxGeometry args={[w + F * 2, F, 0.05]} />
           {wood}
