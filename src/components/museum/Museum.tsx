@@ -669,12 +669,14 @@ function Candle({
 }
 
 // Candle positions in WORLD coords (human scale, NOT inside the scaled room).
-// Starting guesses near the side walls — to be moved onto the real holders.
+// Sconce holders sit on the pillars around the room at ~mid height; two per
+// wall, ringing the full library. RM_CANDLE_Y is the one height knob.
+const RM_CANDLE_Y = 3.2;
 const RM_CANDLE_SPOTS: [number, number, number][] = [
-  [-5.4, 2.8, -2.5],
-  [-5.4, 2.8, 2.5],
-  [5.4, 2.8, -2.5],
-  [5.4, 2.8, 2.5],
+  [-6.2, RM_CANDLE_Y, -3.6], [-6.2, RM_CANDLE_Y, 3.6], // left (-x) wall
+  [6.2, RM_CANDLE_Y, -3.6], [6.2, RM_CANDLE_Y, 3.6],   // right (+x) wall
+  [-3.4, RM_CANDLE_Y, -6.7], [3.4, RM_CANDLE_Y, -6.7], // far (-z) wall
+  [-3.4, RM_CANDLE_Y, 6.7], [3.4, RM_CANDLE_Y, 6.7],   // near (+z) wall
 ];
 
 /** Loads the GLB room and arranges easels in two rows along a central aisle. */
@@ -714,11 +716,9 @@ function RoomModelGallery({
       <group scale={RM_SCALE}>
         <primitive object={scene} position={[-RM_BBOX.cx, -RM_BBOX.minY, -RM_BBOX.cz]} />
       </group>
-      {/* the room model ships no lights — add warm interior fill, scaled to the
-          chosen lighting preset so "mysterious" is genuinely dark + moody */}
-      <pointLight position={[0, lightY, 0]} intensity={preset.point * 0.6 + 2} distance={RM_HALF_X * 4} decay={1.6} color="#ffe2b0" />
-      <pointLight position={[0, lightY - 0.6, RM_HALF_Z * 0.5]} intensity={preset.point * 0.4 + 1} distance={RM_HALF_X * 3} decay={1.8} color="#ffd9a0" />
-      <pointLight position={[0, lightY - 0.6, -RM_HALF_Z * 0.5]} intensity={preset.point * 0.4 + 1} distance={RM_HALF_X * 3} decay={1.8} color="#ffd9a0" />
+      {/* one soft overhead fill so the centre isn't pitch black — the ring of
+          candles does the rest, so "mysterious" reads as a candle-lit hall */}
+      <pointLight position={[0, lightY, 0]} intensity={preset.point * 0.4 + 1.5} distance={RM_HALF_X * 4} decay={1.6} color="#ffe2b0" />
       {easels.map((e) => (
         <EaselPainting key={e.p.id} painting={e.p} position={e.position} rotationY={e.rotationY} onInspect={onInspect} />
       ))}
