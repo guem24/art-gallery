@@ -1551,6 +1551,61 @@ function Joystick({
   );
 }
 
+/* Dev placement probe (enable with ?debug=1): aim the crosshair at anything
+ * and press M to capture its exact world coordinate. Removes the guesswork of
+ * positioning GLB props — you read the real coordinate instead of estimating. */
+function PlacementProbe({
+  posRef,
+  hitRef,
+  onMark,
+}: {
+  posRef: React.RefObject<HTMLDivElement | null>;
+  hitRef: React.RefObject<HTMLDivElement | null>;
+  onMark: (p: [number, number, number], obj: string) => void;
+}) {
+  const { camera, scene } = useThree();
+  const ray = useMemo(() => new THREE.Raycaster(), []);
+  const frame = useRef(0);
+
+  const probe = useCallback(() => {
+    ray.setFromCamera(new THREE.Vector2(0, 0), camera); // crosshair = screen centre
+    const hits = ray.intersectObjects(scene.children, true);
+    return hits.find((h) => (h.object as THREE.Mesh).isMesh && h.object.visible) ?? null;
+  }, [ray, camera, scene]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== "KeyM") return;
+      const hit = probe();
+      if (!hit) return;
+      const p: [number, number, number] = [
+        +hit.point.x.toFixed(2),
+        +hit.point.y.toFixed(2),
+        +hit.point.z.toFixed(2),
+      ];
+      onMark(p, hit.object.name || hit.object.type);
+      console.log("MARK", JSON.stringify(p), hit.object.name);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [probe, onMark]);
+
+  useFrame(() => {
+    if (frame.current++ % 8 !== 0) return; // throttle the raycast against the room mesh
+    if (posRef.current) {
+      const p = camera.position;
+      posRef.current.textContent = `you  [${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}]`;
+    }
+    if (hitRef.current) {
+      const hit = probe();
+      hitRef.current.textContent = hit
+        ? `aim  [${hit.point.x.toFixed(2)}, ${hit.point.y.toFixed(2)}, ${hit.point.z.toFixed(2)}]  ${hit.distance.toFixed(1)}m`
+        : "aim  —";
+    }
+  });
+  return null;
+}
+
 export default function Museum({
   artist,
   period,
@@ -1574,6 +1629,19 @@ export default function Museum({
   const lights = useRef<{ light: THREE.SpotLight; pos: THREE.Vector3 }[]>([]);
   const moveRef = useRef({ x: 0, y: 0 });
   const lookDragRef = useRef(false);
+
+  // dev placement probe (?debug=1)
+  const [debug, setDebug] = useState(false);
+  useEffect(() => {
+    setDebug(new URLSearchParams(location.search).has("debug"));
+  }, []);
+  const posRef = useRef<HTMLDivElement>(null);
+  const hitRef = useRef<HTMLDivElement>(null);
+  const [marks, setMarks] = useState<{ p: [number, number, number]; obj: string }[]>([]);
+  const onMark = useCallback(
+    (p: [number, number, number], obj: string) => setMarks((m) => [...m, { p, obj }]),
+    []
+  );
 
   // active = "the player is walking the gallery" (pointer-locked on desktop,
   // tapped-to-enter on touch)
@@ -1692,6 +1760,13 @@ export default function Museum({
           bounds={useRoomModel ? RM_BOUNDS : undefined}
         />
         <ShadowBudget lights={lights} />
+        {debug && (
+          <>
+            <axesHelper args={[3]} />
+            <gridHelper args={[24, 24, "#6a6a6a", "#262626"]} position={[0, 0.02, 0]} />
+            <PlacementProbe posRef={posRef} hitRef={hitRef} onMark={onMark} />
+          </>
+        )}
         {isTouch ? (
           <TouchLook enabled={entered && !inspecting} dragRef={lookDragRef} />
         ) : (
@@ -1722,6 +1797,51 @@ export default function Museum({
       </Canvas>
 
       {active && !inspecting && !isTouch && <div className="crosshair" />}
+
+      {debug && (
+        <div
+          style={{
+            position: "fixed",
+            top: "3vh",
+            left: "3vw",
+            zIndex: 45,
+            background: "rgba(8,8,10,0.82)",
+            color: "#bfe3ff",
+            font: "12px ui-monospace, SFMono-Regular, Menlo, monospace",
+            padding: "10px 12px",
+            borderRadius: 6,
+            border: "1px solid rgba(255,255,255,0.12)",
+            pointerEvents: "auto",
+            maxWidth: 320,
+          }}
+        >
+          <div ref={posRef}>you  —</div>
+          <div ref={hitRef} style={{ color: "#ffd9a0" }}>aim  —</div>
+          <div style={{ opacity: 0.65, margin: "6px 0" }}>
+            enter gallery · aim crosshair · press M to mark
+          </div>
+          {marks.length > 0 && (
+            <>
+              <div style={{ maxHeight: 150, overflowY: "auto", lineHeight: 1.6 }}>
+                {marks.map((m, i) => (
+                  <div key={i}>
+                    [{m.p.join(", ")}] <span style={{ opacity: 0.5 }}>{m.obj}</span>
+                  </div>
+                ))}
+              </div>
+              <button
+                onClick={() => navigator.clipboard?.writeText(JSON.stringify(marks.map((m) => m.p)))}
+                style={{ marginTop: 8, cursor: "pointer" }}
+              >
+                copy {marks.length}
+              </button>
+              <button onClick={() => setMarks([])} style={{ marginLeft: 6, cursor: "pointer" }}>
+                clear
+              </button>
+            </>
+          )}
+        </div>
+      )}
 
       {isTouch && entered && !inspecting && (
         <Joystick moveRef={moveRef} />
