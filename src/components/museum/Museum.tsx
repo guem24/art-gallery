@@ -671,7 +671,7 @@ function Candle({
 // Candle positions in WORLD coords (human scale, NOT inside the scaled room).
 // Sconce holders sit on the pillars around the room at ~mid height; two per
 // wall, ringing the full library. RM_CANDLE_Y is the one height knob.
-const RM_CANDLE_Y = 3.2;
+const RM_CANDLE_Y = 1.2;
 const RM_CANDLE_SPOTS: [number, number, number][] = [
   [-6.2, RM_CANDLE_Y, -3.6], [-6.2, RM_CANDLE_Y, 3.6], // left (-x) wall
   [6.2, RM_CANDLE_Y, -3.6], [6.2, RM_CANDLE_Y, 3.6],   // right (+x) wall
@@ -718,7 +718,7 @@ function RoomModelGallery({
       </group>
       {/* one soft overhead fill so the centre isn't pitch black — the ring of
           candles does the rest, so "mysterious" reads as a candle-lit hall */}
-      <pointLight position={[0, lightY, 0]} intensity={preset.point * 0.4 + 1.5} distance={RM_HALF_X * 4} decay={1.6} color="#ffe2b0" />
+      <pointLight position={[4, lightY, 4]} intensity={preset.point * 0.4 + 1.5} distance={RM_HALF_X * 4} decay={1.6} color="#ffe2b0" />
       {easels.map((e) => (
         <EaselPainting key={e.p.id} painting={e.p} position={e.position} rotationY={e.rotationY} onInspect={onInspect} />
       ))}
@@ -1653,7 +1653,7 @@ export default function Museum({
         <ambientLight intensity={preset.ambient} color="#dde0ea" />
         <hemisphereLight intensity={preset.hemi} color="#6a6874" groundColor="#3a3228" />
         {!useRoomModel && (
-          <pointLight position={[0, CEILING - 0.4, 0]} intensity={preset.point} distance={28} decay={1.8} color={lightColor} />
+          <pointLight position={[0, CEILING - 0.8, 0]} intensity={preset.point} distance={28} decay={1.8} color={lightColor} />
         )}
         <ExposureController exposure={preset.exposure} />
         {useRoomModel ? (
