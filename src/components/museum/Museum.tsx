@@ -634,6 +634,49 @@ function EaselPainting({
   );
 }
 
+/** A lit candle: wax + animated flame + warm flickering point light. */
+function Candle({
+  position,
+  castShadow = false,
+}: {
+  position: [number, number, number];
+  castShadow?: boolean;
+}) {
+  const flame = useRef<THREE.Mesh>(null);
+  useFrame((s) => {
+    if (flame.current) {
+      const t = s.clock.elapsedTime;
+      flame.current.scale.set(1, 1 + Math.sin(t * 16 + position[0] * 4) * 0.16, 1);
+    }
+  });
+  return (
+    <group position={position}>
+      <mesh position={[0, 0.11, 0]} castShadow={castShadow}>
+        <cylinderGeometry args={[0.03, 0.034, 0.22, 12]} />
+        <meshStandardMaterial color="#e8dcc0" roughness={0.55} />
+      </mesh>
+      <mesh position={[0, 0.23, 0]}>
+        <cylinderGeometry args={[0.004, 0.004, 0.02, 6]} />
+        <meshStandardMaterial color="#161616" />
+      </mesh>
+      <mesh ref={flame} position={[0, 0.27, 0]}>
+        <coneGeometry args={[0.018, 0.06, 8]} />
+        <meshStandardMaterial color="#fff1b8" emissive="#ffcb6a" emissiveIntensity={2.6} toneMapped={false} />
+      </mesh>
+      <FlickerLight position={[0, 0.3, 0]} color="#ffcf86" intensity={2.4} distance={3.6} castShadow={castShadow} />
+    </group>
+  );
+}
+
+// Candle positions in WORLD coords (human scale, NOT inside the scaled room).
+// Starting guesses near the side walls — to be moved onto the real holders.
+const RM_CANDLE_SPOTS: [number, number, number][] = [
+  [-5.4, 2.8, -2.5],
+  [-5.4, 2.8, 2.5],
+  [5.4, 2.8, -2.5],
+  [5.4, 2.8, 2.5],
+];
+
 /** Loads the GLB room and arranges easels in two rows along a central aisle. */
 function RoomModelGallery({
   paintings,
@@ -678,6 +721,9 @@ function RoomModelGallery({
       <pointLight position={[0, lightY - 0.6, -RM_HALF_Z * 0.5]} intensity={preset.point * 0.4 + 1} distance={RM_HALF_X * 3} decay={1.8} color="#ffd9a0" />
       {easels.map((e) => (
         <EaselPainting key={e.p.id} painting={e.p} position={e.position} rotationY={e.rotationY} onInspect={onInspect} />
+      ))}
+      {RM_CANDLE_SPOTS.map((pos, i) => (
+        <Candle key={`candle${i}`} position={pos} />
       ))}
     </group>
   );
