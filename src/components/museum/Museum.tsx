@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Clone, MeshReflectorMaterial, OrbitControls, PivotControls, PointerLockControls, Text, useGLTF } from "@react-three/drei";
+import { Clone, MeshReflectorMaterial, PivotControls, PointerLockControls, Text, useGLTF } from "@react-three/drei";
 import type { PointerLockControls as PLCImpl } from "three-stdlib";
 import * as THREE from "three";
 import gsap from "gsap";
@@ -1629,6 +1629,73 @@ function PlacementProbe({
   return null;
 }
 
+/** Editor fly-cam: WASD/QE to fly, hold RIGHT mouse to look. Leaves the left
+ *  button free for the drag gizmos. Used in ?debug edit mode. */
+function EditorFly({ enabled }: { enabled: boolean }) {
+  const { camera, gl } = useThree();
+  const keys = useRef<Record<string, boolean>>({});
+  const look = useRef({ active: false, x: 0, y: 0 });
+  const euler = useRef(new THREE.Euler(0, 0, 0, "YXZ"));
+
+  useEffect(() => {
+    if (!enabled) return;
+    euler.current.setFromQuaternion(camera.quaternion);
+    const el = gl.domElement;
+    const down = (e: KeyboardEvent) => (keys.current[e.code] = true);
+    const up = (e: KeyboardEvent) => (keys.current[e.code] = false);
+    const ctx = (e: Event) => e.preventDefault();
+    const pDown = (e: PointerEvent) => {
+      if (e.button === 2) look.current = { active: true, x: e.clientX, y: e.clientY };
+    };
+    const pUp = (e: PointerEvent) => {
+      if (e.button === 2) look.current.active = false;
+    };
+    const pMove = (e: PointerEvent) => {
+      if (!look.current.active) return;
+      const dx = e.clientX - look.current.x;
+      const dy = e.clientY - look.current.y;
+      look.current.x = e.clientX;
+      look.current.y = e.clientY;
+      euler.current.y -= dx * 0.004;
+      euler.current.x = THREE.MathUtils.clamp(euler.current.x - dy * 0.004, -Math.PI / 2 + 0.05, Math.PI / 2 - 0.05);
+      camera.quaternion.setFromEuler(euler.current);
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    el.addEventListener("contextmenu", ctx);
+    el.addEventListener("pointerdown", pDown);
+    window.addEventListener("pointerup", pUp);
+    window.addEventListener("pointermove", pMove);
+    return () => {
+      keys.current = {};
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      el.removeEventListener("contextmenu", ctx);
+      el.removeEventListener("pointerdown", pDown);
+      window.removeEventListener("pointerup", pUp);
+      window.removeEventListener("pointermove", pMove);
+    };
+  }, [enabled, camera, gl]);
+
+  useFrame((_, dt) => {
+    if (!enabled) return;
+    const k = keys.current;
+    const speed = k["ShiftLeft"] || k["ShiftRight"] ? 8 : 3.5;
+    const fwd = new THREE.Vector3();
+    camera.getWorldDirection(fwd);
+    const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+    const move = new THREE.Vector3();
+    if (k["KeyW"]) move.add(fwd);
+    if (k["KeyS"]) move.sub(fwd);
+    if (k["KeyD"]) move.add(right);
+    if (k["KeyA"]) move.sub(right);
+    if (k["KeyE"] || k["Space"]) move.y += 1;
+    if (k["KeyQ"]) move.y -= 1;
+    if (move.lengthSq() > 0) camera.position.addScaledVector(move.normalize(), speed * dt);
+  });
+  return null;
+}
+
 export default function Museum({
   artist,
   period,
@@ -1808,8 +1875,8 @@ export default function Museum({
           </>
         )}
         {editMode ? (
-          // free-mouse orbit camera so props can be dragged with gizmos
-          <OrbitControls makeDefault target={[0, 1.4, 0]} />
+          // fly around (WASD + right-mouse look); left button free for gizmos
+          <EditorFly enabled={editMode} />
         ) : isTouch ? (
           <TouchLook enabled={entered && !inspecting} dragRef={lookDragRef} />
         ) : (
@@ -1895,7 +1962,7 @@ export default function Museum({
               {editMode && (
                 <>
                   <div style={{ opacity: 0.65, margin: "6px 0" }}>
-                    drag the gizmos · scroll/drag to orbit
+                    WASD/QE fly · hold right-mouse to look · drag gizmos
                   </div>
                   <div style={{ maxHeight: 150, overflowY: "auto", lineHeight: 1.6 }}>
                     {(editPositions.length ? editPositions : RM_CANDLE_SPOTS).map((p, i) => (
