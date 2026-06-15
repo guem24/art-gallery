@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Clone, MeshReflectorMaterial, PointerLockControls, Text, useGLTF } from "@react-three/drei";
+import { Clone, MeshReflectorMaterial, OrbitControls, PivotControls, PointerLockControls, Text, useGLTF } from "@react-three/drei";
 import type { PointerLockControls as PLCImpl } from "three-stdlib";
 import * as THREE from "three";
 import gsap from "gsap";
@@ -684,10 +684,12 @@ function RoomModelGallery({
   paintings,
   preset,
   onInspect,
+  edit,
 }: {
   paintings: Painting[];
   preset: LightPreset;
   onInspect: (p: Painting) => void;
+  edit: { onMove: (i: number, p: [number, number, number]) => void } | null;
 }) {
   const { scene } = useGLTF(RM_MODEL);
   const easels = useMemo(() => {
@@ -722,9 +724,30 @@ function RoomModelGallery({
       {easels.map((e) => (
         <EaselPainting key={e.p.id} painting={e.p} position={e.position} rotationY={e.rotationY} onInspect={onInspect} />
       ))}
-      {RM_CANDLE_SPOTS.map((pos, i) => (
-        <Candle key={`candle${i}`} position={pos} />
-      ))}
+      {edit
+        ? // drag-to-place: each candle gets a gizmo; world matrix → coords
+          RM_CANDLE_SPOTS.map((init, i) => (
+            <group key={`ec${i}`} position={init}>
+              <PivotControls
+                disableRotations
+                disableScaling
+                depthTest={false}
+                scale={0.7}
+                lineWidth={2.5}
+                onDrag={(_l, _dl, w) => {
+                  const p = new THREE.Vector3().setFromMatrixPosition(w);
+                  edit.onMove(i, [
+                    Math.round(p.x * 100) / 100,
+                    Math.round(p.y * 100) / 100,
+                    Math.round(p.z * 100) / 100,
+                  ]);
+                }}
+              >
+                <Candle position={[0, 0, 0]} />
+              </PivotControls>
+            </group>
+          ))
+        : RM_CANDLE_SPOTS.map((pos, i) => <Candle key={`candle${i}`} position={pos} />)}
     </group>
   );
 }
@@ -1642,6 +1665,18 @@ export default function Museum({
     (p: [number, number, number], obj: string) => setMarks((m) => [...m, { p, obj }]),
     []
   );
+  // drag-to-place editor (debug only)
+  const [editMode, setEditMode] = useState(false);
+  const [editPositions, setEditPositions] = useState<[number, number, number][]>([]);
+  const onMove = useCallback(
+    (i: number, p: [number, number, number]) =>
+      setEditPositions((prev) => {
+        const next = prev.length ? [...prev] : RM_CANDLE_SPOTS.map((q) => [...q] as [number, number, number]);
+        next[i] = p;
+        return next;
+      }),
+    []
+  );
 
   // active = "the player is walking the gallery" (pointer-locked on desktop,
   // tapped-to-enter on touch)
@@ -1700,7 +1735,7 @@ export default function Museum({
     }
   }, [inspecting]);
 
-  const showIntro = !active && !inspecting;
+  const showIntro = !active && !inspecting && !editMode;
 
   return (
     <main style={{ position: "fixed", inset: 0 }}>
@@ -1726,7 +1761,12 @@ export default function Museum({
         <ExposureController exposure={preset.exposure} />
         {useRoomModel ? (
           <Suspense fallback={null}>
-            <RoomModelGallery paintings={paintings} preset={preset} onInspect={onInspect} />
+            <RoomModelGallery
+              paintings={paintings}
+              preset={preset}
+              onInspect={onInspect}
+              edit={editMode ? { onMove } : null}
+            />
           </Suspense>
         ) : (
           <>
@@ -1755,7 +1795,7 @@ export default function Museum({
         )}
         <Player
           size={size}
-          enabled={active && !inspecting}
+          enabled={active && !inspecting && !editMode}
           moveRef={isTouch ? moveRef : undefined}
           bounds={useRoomModel ? RM_BOUNDS : undefined}
         />
@@ -1767,7 +1807,10 @@ export default function Museum({
             <PlacementProbe posRef={posRef} hitRef={hitRef} onMark={onMark} />
           </>
         )}
-        {isTouch ? (
+        {editMode ? (
+          // free-mouse orbit camera so props can be dragged with gizmos
+          <OrbitControls makeDefault target={[0, 1.4, 0]} />
+        ) : isTouch ? (
           <TouchLook enabled={entered && !inspecting} dragRef={lookDragRef} />
         ) : (
           <PointerLockControls
@@ -1839,6 +1882,39 @@ export default function Museum({
                 clear
               </button>
             </>
+          )}
+
+          {useRoomModel && (
+            <div style={{ marginTop: 10, paddingTop: 8, borderTop: "1px solid rgba(255,255,255,0.12)" }}>
+              <button
+                onClick={() => setEditMode((v) => !v)}
+                style={{ cursor: "pointer", color: editMode ? "#9effa0" : undefined }}
+              >
+                {editMode ? "✓ editing — exit" : "✎ drag-to-place candles"}
+              </button>
+              {editMode && (
+                <>
+                  <div style={{ opacity: 0.65, margin: "6px 0" }}>
+                    drag the gizmos · scroll/drag to orbit
+                  </div>
+                  <div style={{ maxHeight: 150, overflowY: "auto", lineHeight: 1.6 }}>
+                    {(editPositions.length ? editPositions : RM_CANDLE_SPOTS).map((p, i) => (
+                      <div key={i}>[{p.join(", ")}]</div>
+                    ))}
+                  </div>
+                  <button
+                    onClick={() =>
+                      navigator.clipboard?.writeText(
+                        JSON.stringify(editPositions.length ? editPositions : RM_CANDLE_SPOTS)
+                      )
+                    }
+                    style={{ marginTop: 8, cursor: "pointer" }}
+                  >
+                    copy layout
+                  </button>
+                </>
+              )}
+            </div>
           )}
         </div>
       )}
