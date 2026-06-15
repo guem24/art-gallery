@@ -669,14 +669,14 @@ function Candle({
 }
 
 // Candle positions in WORLD coords (human scale, NOT inside the scaled room).
-// Sconce holders sit on the pillars around the room at ~mid height; two per
-// wall, ringing the full library. RM_CANDLE_Y is the one height knob.
-const RM_CANDLE_Y = 1.2;
+// Captured with the ?debug probe (press M on each holder) — exact, not guessed.
+// First test batch: 5 holders on the left (-x) wall.
 const RM_CANDLE_SPOTS: [number, number, number][] = [
-  [-6.2, RM_CANDLE_Y, -3.6], [-6.2, RM_CANDLE_Y, 3.6], // left (-x) wall
-  [6.2, RM_CANDLE_Y, -3.6], [6.2, RM_CANDLE_Y, 3.6],   // right (+x) wall
-  [-3.4, RM_CANDLE_Y, -6.7], [3.4, RM_CANDLE_Y, -6.7], // far (-z) wall
-  [-3.4, RM_CANDLE_Y, 6.7], [3.4, RM_CANDLE_Y, 6.7],   // near (+z) wall
+  [-3.86, 1.46, -1.62],
+  [-3.87, 1.52, -4.88],
+  [-3.87, 1.56, -2.31],
+  [-3.87, 1.55, 0.95],
+  [-3.88, 1.53, 1.62],
 ];
 
 /** Loads the GLB room and arranges easels in two rows along a central aisle. */
