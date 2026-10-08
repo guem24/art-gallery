@@ -10,6 +10,7 @@ import type { Artist, Painting, Period } from "@/db/queries";
 import { EffectComposer, Bloom, Vignette, Noise, N8AO } from "@react-three/postprocessing";
 import { useSafeTexture } from "@/lib/useSafeTexture";
 import { useIsTouch } from "@/lib/useDevice";
+import { extractAnchors } from "@/lib/anchors";
 
 const EYE = 1.65;
 const CEILING = 4.2;
@@ -672,11 +673,11 @@ function Candle({
 // Captured with the ?debug probe (press M on each holder) — exact, not guessed.
 // First test batch: 5 holders on the left (-x) wall.
 const RM_CANDLE_SPOTS: [number, number, number][] = [
-  [-3.86, 1.46, -1.62],
-  [-3.87, 1.52, -4.88],
-  [-3.87, 1.56, -2.31],
-  [-3.87, 1.55, 0.95],
-  [-3.88, 1.53, 1.62],
+  [-3.86, 1.31, -1.62],
+  [-3.87, 1.28, -4.88],
+  [-3.87, 1.29, -2.31],
+  [-3.87, 1.31, 0.95],
+  [-3.88, 1.29, 1.62],
 ];
 
 /** Loads the GLB room and arranges easels in two rows along a central aisle. */
@@ -748,6 +749,70 @@ function RoomModelGallery({
             </group>
           ))
         : RM_CANDLE_SPOTS.map((pos, i) => <Candle key={`candle${i}`} position={pos} />)}
+    </group>
+  );
+}
+
+// Registry of Blender-authored room GLBs (real scale, origin = floor centre,
+// with named empties). Add a period here once its room is exported, e.g.:
+//   "gothic": "/models/room/gothic_hall.glb",
+const BLENDER_ROOMS: Record<string, string> = {};
+
+/**
+ * Renders a Blender-authored room and places the dynamic content on its named
+ * empties: easel_* → easels with paintings, candle_* → candles, light_* →
+ * warm fills. Author the room at real scale so anchors are world coordinates.
+ */
+function BlenderRoomGallery({
+  url,
+  paintings,
+  preset,
+  onInspect,
+}: {
+  url: string;
+  paintings: Painting[];
+  preset: LightPreset;
+  onInspect: (p: Painting) => void;
+}) {
+  const { scene } = useGLTF(url);
+  const easels = useMemo(() => extractAnchors(scene, "easel"), [scene]);
+  const candles = useMemo(() => extractAnchors(scene, "candle"), [scene]);
+  const lights = useMemo(() => extractAnchors(scene, "light"), [scene]);
+  const shown = useMemo(
+    () => paintings.slice(0, Math.max(easels.length, 1)),
+    [paintings, easels.length]
+  );
+  return (
+    <group>
+      <primitive object={scene} />
+      {easels.length > 0 &&
+        shown.map((p, i) => {
+          const a = easels[i % easels.length];
+          return (
+            <EaselPainting
+              key={p.id}
+              painting={p}
+              position={a.position}
+              rotationY={a.rotationY}
+              onInspect={onInspect}
+            />
+          );
+        })}
+      {candles.map((a, i) => (
+        <Candle key={`bc${i}`} position={a.position} />
+      ))}
+      {lights.map((a, i) => (
+        <pointLight
+          key={`bl${i}`}
+          position={a.position}
+          intensity={preset.point * 0.4 + 2}
+          distance={9}
+          decay={1.7}
+          color="#ffe2b0"
+        />
+      ))}
+      {/* soft overhead fill so the room is never pitch black */}
+      <pointLight position={[0, 4.5, 0]} intensity={preset.point * 0.3 + 1} distance={22} decay={1.6} color="#ffe2b0" />
     </group>
   );
 }
@@ -1790,7 +1855,10 @@ export default function Museum({
   const preset = LIGHT_PRESETS[lightMode];
   const lightColor = preset.daylight ? "#ffffff" : theme.lightColor;
   // Renaissance uses a whole GLB room + easels instead of the procedural room
-  const useRoomModel = period.slug === "renaissance";
+  // a Blender-authored room (named empties) takes precedence if registered
+  const blenderRoomUrl = BLENDER_ROOMS[period.slug];
+  // both room-model paths share the same camera/bounds/light handling
+  const useRoomModel = period.slug === "renaissance" || !!blenderRoomUrl;
 
   useEffect(() => {
     if (inspecting && inspectRef.current) {
@@ -1826,7 +1894,16 @@ export default function Museum({
           <pointLight position={[0, CEILING - 0.8, 0]} intensity={preset.point} distance={28} decay={1.8} color={lightColor} />
         )}
         <ExposureController exposure={preset.exposure} />
-        {useRoomModel ? (
+        {blenderRoomUrl ? (
+          <Suspense fallback={null}>
+            <BlenderRoomGallery
+              url={blenderRoomUrl}
+              paintings={paintings}
+              preset={preset}
+              onInspect={onInspect}
+            />
+          </Suspense>
+        ) : useRoomModel ? (
           <Suspense fallback={null}>
             <RoomModelGallery
               paintings={paintings}
