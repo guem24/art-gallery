@@ -54,6 +54,7 @@ Then open **http://localhost:3000**.
 | `npm run start` | Run the production build (run `npm run build` first). |
 | `npm run db:push` | Push the Drizzle schema to Postgres — creates/updates tables. |
 | `npm run db:seed` | Crawl Wikimedia and populate the database. Idempotent. |
+| `npm run db:prune` | List paintings whose image was deleted or renamed on Commons. Add `-- --apply` to back up, remove and repair them. |
 
 ### Prerequisites
 
@@ -75,7 +76,7 @@ DATABASE_URL=postgresql://user:password@host/dbname?sslmode=require
 This is a **Next.js 15 (App Router) + React 19** application written in
 TypeScript. The 3D galleries run on **Three.js** via **react-three-fiber** and
 **@react-three/drei**. Data lives in **Postgres**, accessed through the
-**Drizzle ORM**. Animations use **GSAP**.
+**Drizzle ORM**.
 
 ```
 Browser ──▶ Next.js App Router (server components)
@@ -146,19 +147,33 @@ a reason to come back without any per-user state.
 
 ### The pages (`src/app/`)
 
-- **`/` (`page.tsx` → `Landing.tsx`)** — a stylized entry hall with doors:
-  "Walk the Timeline" and "Surprise Me!" (jumps to a random artist's gallery).
-  Server-rendered, `force-dynamic` so the random pick changes; renders even if
-  the DB is empty.
-- **`/timeline` (`Timeline.tsx`)** — the scrollable, animated timeline of all
-  periods and their artists. Cached for an hour (`revalidate = 3600`).
-- **`/museum/[slug]` (`Museum.tsx`)** — the headline feature: a **first-person
-  3D gallery**. It lays out the artist's weekly paintings on four walls
-  (`layoutRoom`), hangs each as a correctly-proportioned framed canvas, adds a
-  reflective floor, ceiling, lighting, and readable wall text, and lets you
-  walk around with pointer-lock controls. Textures are loaded through
-  `useSafeTexture.ts`, a custom hook that fetches each image and uploads it to
-  WebGL via a 2D canvas to dodge cross-origin texture bugs.
+- **`/` (`Landing.tsx`)** - a view into one of the galleries with two ways in:
+  "Choose an epoch" and "Surprise me". Renders even if the DB is empty.
+- **`/timeline` (`Timeline.tsx`)** - an enfilade: one slice per epoch, each
+  showing its real gallery. Opening one reveals its artists; the ruler below
+  shows every epoch and the chosen artist's life to scale. Works with click,
+  wheel, arrow keys and swipe. `?at=<artist>` reopens where you left.
+- **`/museum/[slug]` (`Museum.tsx`)** - the walkable gallery: free walk or guided
+  tour, three lighting moods, a close-up view of every painting, and doors to the
+  previous artist, the next artist and the timeline.
+- **`/credits`** - attribution for the CC BY / CC BY-SA models.
+
+### How a gallery is built (`src/components/museum/`)
+
+- **`epochs/`** - one file per epoch describing its building: materials, sky,
+  light, frames, architecture and furniture. Start here to change a room.
+- **`engine/`** - shared by all epochs. `layout.ts` hangs the paintings and sizes
+  the room, `kit.ts` and `parts.ts` build architecture, `Shell.tsx` and
+  `Light.tsx` render it, `Visitor.tsx` handles walking and looking, and
+  `shading.ts` adds corner shading, contact shadows and light halos. There is no
+  post-processing: it took two thirds of each frame. `Quality.tsx` lowers the
+  resolution on machines that cannot hold 60 fps.
+- Units are metres, the floor is y = 0, visitors enter at +z facing -z.
+- `?debug` on a gallery URL shows world coordinates for placing props.
+- `node scripts/fetch-assets.mjs` downloads and compresses the CC0 textures, skies
+  and models from Poly Haven into `public/`.
+- `public/epochs/<period>.webp` are screenshots of the rooms, used by the timeline
+  and the landing page. Retake them after changing a room.
 
 ### The API routes (`src/app/api/`)
 
@@ -177,7 +192,6 @@ JSON mirrors of the query layer, handy for debugging or external use:
 | Framework | Next.js 15 (App Router), React 19 |
 | Language | TypeScript |
 | 3D / WebGL | Three.js, @react-three/fiber, @react-three/drei |
-| Animation | GSAP |
 | Database | PostgreSQL (Neon serverless driver) |
 | ORM / migrations | Drizzle ORM + drizzle-kit |
 | Data source | Wikipedia REST, Wikidata SPARQL, Wikimedia Commons |
@@ -202,8 +216,12 @@ art gallery/
 │  │     └─ artists/[slug]/paintings/route.ts
 │  ├─ components/
 │  │  ├─ landing/Landing.tsx          # entry hall (client)
-│  │  ├─ timeline/Timeline.tsx        # animated timeline (client)
-│  │  └─ museum/Museum.tsx            # the Three.js gallery (client)
+│  │  ├─ timeline/Timeline.tsx        # epoch timeline (client)
+│  │  └─ museum/
+│  │     ├─ Museum.tsx                 # the Three.js gallery (client)
+│  │     ├─ Inspect.tsx                # close-up view of a painting
+│  │     ├─ engine/                    # layout, materials, light, movement
+│  │     └─ epochs/                    # one building per epoch
 │  ├─ db/
 │  │  ├─ schema.ts                    # Drizzle table definitions
 │  │  ├─ index.ts                     # db client (Neon + Drizzle)

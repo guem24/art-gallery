@@ -1,596 +1,231 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
-import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { Sparkles, Text } from "@react-three/drei";
-import * as THREE from "three";
-import gsap from "gsap";
-import type { PeriodWithArtists, Artist } from "@/db/queries";
-import { useSafeTexture } from "@/lib/useSafeTexture";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ArtistPreview, PeriodPreview } from "@/db/queries";
 
-const YEAR0 = 1080;
-const SCALE = 0.065; // world units per year
-const Z_FAR = 42;
-const Z_NEAR = 2.2;
-const ARTIST_REVEAL_Z = 14;
+const FROM = 1120;
+const TO = 2030;
+const pct = (year: number) => ((year - FROM) / (TO - FROM)) * 100;
+const until = (year: number | null) => (year === null || year >= 2026 ? "today" : String(year));
 
-const yearToX = (y: number) => (y - YEAR0) * SCALE;
-
-interface CamTarget {
-  x: number;
-  y: number;
-  z: number;
-}
-
-let glowTex: THREE.Texture | null = null;
-function getGlowTexture() {
-  if (!glowTex) {
-    const c = document.createElement("canvas");
-    c.width = c.height = 256;
-    const ctx = c.getContext("2d")!;
-    const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
-    g.addColorStop(0, "rgba(255,255,255,0.9)");
-    g.addColorStop(0.55, "rgba(255,255,255,0.25)");
-    g.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 256, 256);
-    glowTex = new THREE.CanvasTexture(c);
-  }
-  return glowTex;
-}
-
-/** Writes the camera's current year + nearest period into the HUD without React re-renders. */
-function Tracker({
-  yearEl,
-  dockEl,
-  periods,
-}: {
-  yearEl: React.RefObject<HTMLSpanElement | null>;
-  dockEl: React.RefObject<HTMLDivElement | null>;
-  periods: PeriodWithArtists[];
-}) {
-  const { camera } = useThree();
-  const frame = useRef(0);
-  useFrame(() => {
-    if (frame.current++ % 6 !== 0) return;
-    const year = Math.round(YEAR0 + camera.position.x / SCALE);
-    if (yearEl.current) {
-      yearEl.current.textContent = String(THREE.MathUtils.clamp(year, 1080, 2026));
-    }
-    if (dockEl.current) {
-      let best: string | null = null;
-      let bestD = Infinity;
-      for (const p of periods) {
-        if (year >= p.startYear && year <= p.endYear) {
-          const d = Math.abs(year - (p.startYear + p.endYear) / 2);
-          if (d < bestD) {
-            bestD = d;
-            best = p.slug;
-          }
-        }
-      }
-      dockEl.current
-        .querySelectorAll<HTMLButtonElement>("[data-period]")
-        .forEach((b) => b.classList.toggle("active", b.dataset.period === best));
-    }
+/** Stacks overlapping periods so every one stays visible on the ruler. */
+function lanes(periods: PeriodPreview[]) {
+  const ends: number[] = [];
+  return periods.map((p) => {
+    let lane = ends.findIndex((end) => p.startYear >= end + 3);
+    if (lane < 0) lane = ends.length;
+    ends[lane] = p.endYear;
+    return lane;
   });
-  return null;
 }
 
-function ArtistNode({
-  artist,
-  accent,
-  x,
-  y,
-  depth,
-  onSelect,
-}: {
-  artist: Artist;
-  accent: string;
-  x: number;
-  y: number;
-  depth: number;
-  onSelect: (a: Artist, x: number) => void;
-}) {
-  const outer = useRef<THREE.Group>(null!);
-  const inner = useRef<THREE.Group>(null!);
-  const [hover, setHover] = useState(false);
-  const tex = useSafeTexture(artist.portraitUrl);
+const sentences = (text: string, n: number) => (text.match(/[^.!?]+[.!?]+(\s|$)/g) ?? [text]).slice(0, n).join("").trim();
 
-  useFrame(({ camera }) => {
-    const reveal = THREE.MathUtils.clamp(
-      (ARTIST_REVEAL_Z - camera.position.z) / 4,
-      0,
-      1
+function ArtistDetail({ artist }: { artist: ArtistPreview }) {
+  return (
+    <div className="artist-detail">
+      <div>
+        <p className="life">
+          {artist.name}, {artist.birthYear ?? "?"} to {until(artist.deathYear)}
+        </p>
+        <p>{artist.bio}</p>
+        <Link className="btn primary" href={`/museum/${artist.slug}`}>
+          Enter the {artist.name} gallery
+        </Link>
+      </div>
+      <div className="works" aria-hidden>
+        {artist.works.slice(0, 3).map((w) => (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img key={w.id} src={w.imageThumbUrl} alt="" title={w.title} loading="lazy" onError={(e) => (e.currentTarget.style.display = "none")} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The timeline is an enfilade: one doorway per epoch, each showing the real
+ * gallery behind it. Opening one squeezes the others aside, and the ruler
+ * underneath keeps the true distances in time.
+ */
+export default function Timeline({ periods }: { periods: PeriodPreview[] }) {
+  const [open, setOpen] = useState(0);
+  const [chosen, setChosen] = useState<Record<string, string>>({});
+  const strip = useRef<HTMLDivElement>(null);
+  const lane = useMemo(() => lanes(periods), [periods]);
+
+  const artistOf = useCallback(
+    (p: PeriodPreview) => p.artists.find((a) => a.slug === chosen[p.slug]) ?? p.artists[0],
+    [chosen]
+  );
+
+  /** On small screens the rooms are a carousel: scroll instead of unfolding. */
+  const reveal = useCallback((i: number, behavior: ScrollBehavior = "smooth") => {
+    const el = strip.current;
+    const room = el?.children[i] as HTMLElement | undefined;
+    if (el && room && el.scrollWidth > el.clientWidth + 1)
+      el.scrollTo({ left: room.offsetLeft - (el.clientWidth - room.offsetWidth) / 2, behavior });
+  }, []);
+
+  const go = useCallback(
+    (i: number, behavior?: ScrollBehavior) => {
+      const n = Math.max(0, Math.min(periods.length - 1, i));
+      setOpen(n);
+      reveal(n, behavior);
+    },
+    [periods.length, reveal]
+  );
+
+  // coming back from a gallery reopens its epoch and artist
+  useEffect(() => {
+    const at = new URLSearchParams(location.search).get("at");
+    const i = periods.findIndex((p) => p.artists.some((a) => a.slug === at));
+    if (!at || i < 0) return;
+    setChosen({ [periods[i].slug]: at });
+    go(i, "instant");
+  }, [periods, go]);
+
+  // where the artists are a scrolling row, keep the chosen one visible
+  useEffect(() => {
+    const pill = strip.current?.children[open]?.querySelector<HTMLElement>('.artist[aria-pressed="true"]');
+    const row = pill?.parentElement;
+    if (pill && row && row.scrollWidth > row.clientWidth + 1)
+      row.scrollBy({ left: pill.getBoundingClientRect().left - row.getBoundingClientRect().left - 40 });
+  }, [open, chosen]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowRight") go(open + 1);
+      if (e.key === "ArrowLeft") go(open - 1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, go]);
+
+  // rotating or resizing changes the card widths: keep the open epoch in view
+  const current = useRef(open);
+  current.current = open;
+  useEffect(() => {
+    const el = strip.current;
+    if (!el) return;
+    let width = el.clientWidth;
+    const ro = new ResizeObserver(() => {
+      const w = el.clientWidth;
+      if (w === width) return;
+      width = w;
+      reveal(current.current, "instant");
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [reveal]);
+
+  // one flick of the wheel = one epoch
+  const wheel = useRef({ sum: 0, last: 0, moved: 0 });
+  const onWheel = (e: React.WheelEvent) => {
+    const el = strip.current!;
+    if (el.scrollWidth > el.clientWidth + 1) return; // native scrolling
+    const w = wheel.current;
+    const now = performance.now();
+    if (now - w.last > 180) w.sum = 0;
+    w.last = now;
+    w.sum += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (Math.abs(w.sum) < 40 || now - w.moved < 420) return;
+    w.moved = now;
+    go(open + Math.sign(w.sum));
+    w.sum = 0;
+  };
+
+  const onScroll = () => {
+    const el = strip.current!;
+    if (el.scrollWidth <= el.clientWidth + 1) return;
+    const mid = el.scrollLeft + el.clientWidth / 2;
+    const i = Array.from(el.children).findIndex((c) => (c as HTMLElement).offsetLeft + (c as HTMLElement).offsetWidth > mid);
+    if (i >= 0 && i !== open) setOpen(i);
+  };
+
+  if (!periods.length) {
+    return (
+      <main className="tl">
+        <div className="tl-head">
+          <p style={{ display: "block" }}>The museum is empty. Run npm run db:seed to hang the paintings.</p>
+        </div>
+      </main>
     );
-    // keep nodes a roughly constant size on screen: the closer you zoom,
-    // the smaller they get in world units, opening space between names
-    const sizeK = THREE.MathUtils.clamp(camera.position.z / 8, 0.27, 1.0);
-    const s = reveal * sizeK * (hover ? 1.18 : 1);
-    inner.current.scale.setScalar(THREE.MathUtils.lerp(inner.current.scale.x, s, 0.12));
-    outer.current.visible = reveal > 0.02;
-  });
+  }
 
-  const stemH = Math.max(-0.65 - y, 0.1);
-  return (
-    <group ref={outer} position={[x, y, 0.22 + depth * 0.006]} visible={false}>
-      {/* stem up to the period band (unscaled so it always connects) */}
-      <mesh position={[0, stemH / 2, -0.05]}>
-        <planeGeometry args={[0.012, stemH]} />
-        <meshBasicMaterial color={accent} transparent opacity={0.22} depthWrite={false} />
-      </mesh>
-      <group
-        ref={inner}
-        scale={0}
-        onPointerOver={(e) => {
-          e.stopPropagation();
-          setHover(true);
-          document.body.style.cursor = "pointer";
-        }}
-        onPointerOut={() => {
-          setHover(false);
-          document.body.style.cursor = "auto";
-        }}
-        onClick={(e) => {
-          e.stopPropagation();
-          onSelect(artist, x);
-        }}
-      >
-        <mesh>
-          <circleGeometry args={[0.3, 48]} />
-          {tex ? (
-            // key forces a fresh material once the texture arrives — reusing
-            // the no-map material leaves the shader compiled without a map
-            <meshBasicMaterial key="tex" map={tex} toneMapped={false} />
-          ) : (
-            <meshBasicMaterial key="plain" color="#1d1c20" />
-          )}
-        </mesh>
-        <mesh>
-          <ringGeometry args={[0.3, 0.335, 48]} />
-          <meshBasicMaterial color={hover ? "#e8e4dc" : accent} />
-        </mesh>
-        <Text
-          position={[0, -0.5, 0]}
-          fontSize={0.135}
-          color={hover ? "#e8e4dc" : "#b5b0a6"}
-          anchorX="center"
-          anchorY="top"
-          letterSpacing={0.06}
-          maxWidth={1.8}
-          textAlign="center"
-        >
-          {artist.name}
-        </Text>
-        <Text
-          position={[0, -0.7, 0]}
-          fontSize={0.09}
-          color={accent}
-          anchorX="center"
-          anchorY="top"
-          letterSpacing={0.18}
-        >
-          {`${artist.activeFrom}–${artist.activeTo}`}
-        </Text>
-      </group>
-    </group>
-  );
-}
-
-function PeriodBand({
-  period,
-  index,
-  onFocus,
-}: {
-  period: PeriodWithArtists;
-  index: number;
-  onFocus: (p: PeriodWithArtists) => void;
-}) {
-  const x0 = yearToX(period.startYear);
-  const x1 = yearToX(period.endYear);
-  const w = Math.max(x1 - x0, 0.8);
-  const cx = (x0 + x1) / 2;
-  // stagger depth: adjacent periods overlap in time, identical z would z-fight
-  const z = index * 0.015;
-  const labelRef = useRef<THREE.Group>(null!);
-  const [hover, setHover] = useState(false);
-  const glow = useMemo(() => getGlowTexture(), []);
-
-  useFrame(({ camera }) => {
-    // period title shrinks as you zoom in so artist layer takes over
-    const k = THREE.MathUtils.clamp((camera.position.z - 6) / (Z_FAR - 6), 0.25, 1);
-    labelRef.current?.scale.setScalar(k);
-  });
+  const period = periods[open];
+  const artist = artistOf(period);
 
   return (
-    <group position={[0, 0, z]}>
-      {/* era aura deep in the background */}
-      <mesh position={[cx, -0.6, -8 - index * 0.1]}>
-        <planeGeometry args={[Math.max(w * 1.7, 7), 10]} />
-        <meshBasicMaterial
-          map={glow}
-          color={period.accentColor}
-          transparent
-          opacity={0.06}
-          depthWrite={false}
-          blending={THREE.AdditiveBlending}
-        />
-      </mesh>
-      <mesh
-        position={[cx, 0, 0]}
-        onPointerOver={(e) => {
-          e.stopPropagation();
-          setHover(true);
-          document.body.style.cursor = "pointer";
-        }}
-        onPointerOut={() => {
-          setHover(false);
-          document.body.style.cursor = "auto";
-        }}
-        onDoubleClick={(e) => {
-          e.stopPropagation();
-          onFocus(period);
-        }}
-      >
-        <planeGeometry args={[w, 1.15]} />
-        <meshBasicMaterial
-          color={period.accentColor}
-          transparent
-          opacity={hover ? 0.24 : 0.14}
-          depthWrite={false}
-        />
-      </mesh>
-      <mesh position={[cx, -0.62, 0.002]}>
-        <planeGeometry args={[w, 0.025]} />
-        <meshBasicMaterial
-          color={period.accentColor}
-          transparent
-          opacity={hover ? 1 : 0.85}
-          depthWrite={false}
-        />
-      </mesh>
-      <group ref={labelRef} position={[cx, 0.08, 0.1]}>
-        <Text
-          fontSize={Math.min(0.5, w * 0.16)}
-          color="#e8e4dc"
-          anchorX="center"
-          anchorY="middle"
-          letterSpacing={0.12}
-          maxWidth={w * 1.6}
-          textAlign="center"
-        >
-          {period.name.toUpperCase()}
-        </Text>
-        <Text
-          position={[0, -0.42, 0]}
-          fontSize={0.16}
-          color={period.accentColor}
-          anchorX="center"
-          anchorY="middle"
-          letterSpacing={0.3}
-        >
-          {`${period.startYear} — ${period.endYear}`}
-        </Text>
-      </group>
-    </group>
-  );
-}
+    <main className="tl">
+      <header className="tl-head">
+        <Link href="/" className="font-display">The Infinite Museum</Link>
+        <p>Pick an epoch, then an artist. Scroll or use the arrow keys to move through time.</p>
+      </header>
 
-function CenturyTicks() {
-  const ticks = useMemo(() => {
-    const t: number[] = [];
-    for (let y = 1100; y <= 2000; y += 100) t.push(y);
-    return t;
-  }, []);
-  return (
-    <group position={[0, 1.35, 0]}>
-      <mesh position={[yearToX(1550), -0.29, 0]}>
-        <planeGeometry args={[yearToX(2060) - yearToX(1060), 0.008]} />
-        <meshBasicMaterial color="#3a372f" transparent opacity={0.7} depthWrite={false} />
-      </mesh>
-      {ticks.map((y) => (
-        <group key={y} position={[yearToX(y), 0, 0]}>
-          <mesh position={[0, -0.18, 0]}>
-            <planeGeometry args={[0.014, 0.22]} />
-            <meshBasicMaterial color="#4d493f" />
-          </mesh>
-          <Text fontSize={0.18} color="#6f6b60" anchorX="center" anchorY="bottom" letterSpacing={0.12}>
-            {String(y)}
-          </Text>
-        </group>
-      ))}
-    </group>
-  );
-}
-
-function Rig({ target, minY }: { target: React.MutableRefObject<CamTarget>; minY: number }) {
-  const { camera, gl } = useThree();
-
-  useEffect(() => {
-    const el = gl.domElement;
-    let dragging = false;
-    let lastX = 0;
-    let lastY = 0;
-    let pinchDist = 0;
-
-    const worldPerPixel = () => {
-      const fovRad = ((camera as THREE.PerspectiveCamera).fov * Math.PI) / 180;
-      return (2 * target.current.z * Math.tan(fovRad / 2)) / el.clientHeight;
-    };
-
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const t = target.current;
-      const factor = Math.exp(e.deltaY * 0.0012);
-      const newZ = THREE.MathUtils.clamp(t.z * factor, Z_NEAR, Z_FAR);
-      // zoom toward cursor
-      const rect = el.getBoundingClientRect();
-      const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      const fovRad = ((camera as THREE.PerspectiveCamera).fov * Math.PI) / 180;
-      const halfW = Math.tan(fovRad / 2) * (rect.width / rect.height);
-      const worldX = t.x + ndcX * halfW * t.z;
-      const k = newZ / t.z;
-      t.x = worldX - (worldX - t.x) * k;
-      t.z = newZ;
-      clampPan(t);
-    };
-
-    const clampPan = (t: CamTarget) => {
-      t.x = THREE.MathUtils.clamp(t.x, yearToX(1060), yearToX(2060));
-      t.y = THREE.MathUtils.clamp(t.y, minY, 1.6);
-    };
-
-    const onDown = (e: PointerEvent) => {
-      dragging = true;
-      lastX = e.clientX;
-      lastY = e.clientY;
-    };
-    const onMove = (e: PointerEvent) => {
-      if (!dragging) return;
-      const t = target.current;
-      const wpp = worldPerPixel();
-      t.x -= (e.clientX - lastX) * wpp;
-      t.y += (e.clientY - lastY) * wpp;
-      lastX = e.clientX;
-      lastY = e.clientY;
-      clampPan(t);
-    };
-    const onUp = () => (dragging = false);
-
-    const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length === 2) {
-        pinchDist = Math.hypot(
-          e.touches[0].clientX - e.touches[1].clientX,
-          e.touches[0].clientY - e.touches[1].clientY
-        );
-      }
-    };
-    const onTouchMove = (e: TouchEvent) => {
-      if (e.touches.length === 2 && pinchDist > 0) {
-        e.preventDefault();
-        const d = Math.hypot(
-          e.touches[0].clientX - e.touches[1].clientX,
-          e.touches[0].clientY - e.touches[1].clientY
-        );
-        const t = target.current;
-        t.z = THREE.MathUtils.clamp(t.z * (pinchDist / d), Z_NEAR, Z_FAR);
-        pinchDist = d;
-      }
-    };
-
-    el.addEventListener("wheel", onWheel, { passive: false });
-    el.addEventListener("pointerdown", onDown);
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    el.addEventListener("touchstart", onTouchStart, { passive: true });
-    el.addEventListener("touchmove", onTouchMove, { passive: false });
-    return () => {
-      el.removeEventListener("wheel", onWheel);
-      el.removeEventListener("pointerdown", onDown);
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      el.removeEventListener("touchstart", onTouchStart);
-      el.removeEventListener("touchmove", onTouchMove);
-    };
-  }, [camera, gl, target, minY]);
-
-  useFrame(() => {
-    const t = target.current;
-    camera.position.x += (t.x - camera.position.x) * 0.085;
-    camera.position.y += (t.y - camera.position.y) * 0.085;
-    camera.position.z += (t.z - camera.position.z) * 0.085;
-  });
-
-  return null;
-}
-
-export default function Timeline({ periods }: { periods: PeriodWithArtists[] }) {
-  const router = useRouter();
-  const [selected, setSelected] = useState<Artist | null>(null);
-  const cardRef = useRef<HTMLDivElement>(null);
-  const veilRef = useRef<HTMLDivElement>(null);
-  const yearRef = useRef<HTMLSpanElement>(null);
-  const dockRef = useRef<HTMLDivElement>(null);
-  const hintRef = useRef<HTMLDivElement>(null);
-  const camTarget = useRef<CamTarget>({
-    x: yearToX(1560),
-    y: -0.4,
-    z: Z_FAR,
-  });
-
-  // chronological x, packed into lanes: nodes that would overlap a
-  // neighbour expand downward into the next row instead
-  const artistLayout = useMemo(() => {
-    const GAP = 0.8;
-    const flat = periods
-      .flatMap((p) =>
-        p.artists.map((a) => ({
-          artist: a,
-          accent: p.accentColor,
-          x: yearToX((a.activeFrom + a.activeTo) / 2),
-        }))
-      )
-      .sort((q, r) => q.x - r.x);
-    const laneLast: number[] = [];
-    return flat.map((e, i) => {
-      let lane = laneLast.findIndex((last) => e.x - last >= GAP);
-      if (lane === -1) {
-        lane = laneLast.length;
-        laneLast.push(e.x);
-      } else {
-        laneLast[lane] = e.x;
-      }
-      return { ...e, y: -1.65 - lane * 1.05, depth: i };
-    });
-  }, [periods]);
-
-  useEffect(() => {
-    let done = false;
-    const fade = () => {
-      if (done) return;
-      done = true;
-      gsap.to(hintRef.current, { opacity: 0, duration: 1.4, delay: 2.5 });
-    };
-    window.addEventListener("wheel", fade, { passive: true });
-    window.addEventListener("pointerdown", fade);
-    const t = setTimeout(fade, 9000);
-    return () => {
-      window.removeEventListener("wheel", fade);
-      window.removeEventListener("pointerdown", fade);
-      clearTimeout(t);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (selected && cardRef.current) {
-      gsap.fromTo(
-        cardRef.current,
-        { opacity: 0, x: 40 },
-        { opacity: 1, x: 0, duration: 0.6, ease: "power3.out" }
-      );
-    }
-  }, [selected]);
-
-  const selectArtist = (a: Artist, x: number) => {
-    setSelected(a);
-    const t = camTarget.current;
-    t.x = x;
-    t.z = Math.min(t.z, 7);
-  };
-
-  const focusPeriod = (p: PeriodWithArtists) => {
-    setSelected(null);
-    const t = camTarget.current;
-    t.x = yearToX((p.startYear + p.endYear) / 2);
-    t.y = -0.9;
-    t.z = 8.5;
-  };
-
-  const enterMuseum = (slug: string) => {
-    gsap.to(veilRef.current, {
-      opacity: 1,
-      duration: 0.8,
-      ease: "power2.inOut",
-      onComplete: () => router.push(`/museum/${slug}`),
-    });
-  };
-
-  const accentFor = (a: Artist) =>
-    periods.find((p) => p.id === a.periodId)?.accentColor ?? "#c9a96a";
-
-  return (
-    <main style={{ position: "fixed", inset: 0 }}>
-      <Canvas
-        camera={{ position: [yearToX(1560), -0.4, Z_FAR], fov: 45 }}
-        onCreated={({ gl, scene }) => {
-          gl.toneMapping = THREE.ACESFilmicToneMapping;
-          if (process.env.NODE_ENV === "development") {
-            (window as unknown as Record<string, unknown>).__tlScene = scene;
-          }
-        }}
-        onPointerMissed={() => setSelected(null)}
-      >
-        <color attach="background" args={["#0a0a0c"]} />
-        <fog attach="fog" args={["#0a0a0c", 36, 72]} />
-        <Rig target={camTarget} minY={Math.min(...artistLayout.map((e) => e.y), -4) - 1.6} />
-        <Tracker yearEl={yearRef} dockEl={dockRef} periods={periods} />
-        <CenturyTicks />
-        {periods.map((p, i) => (
-          <PeriodBand key={p.id} period={p} index={i} onFocus={focusPeriod} />
-        ))}
-        {artistLayout.map((e) => (
-          <ArtistNode
-            key={e.artist.id}
-            artist={e.artist}
-            accent={e.accent}
-            x={e.x}
-            y={e.y}
-            depth={e.depth}
-            onSelect={selectArtist}
-          />
-        ))}
-        <Sparkles count={140} scale={[70, 14, 6]} position={[yearToX(1560), -1, -4]} size={1.2} speed={0.18} color="#5c5648" />
-      </Canvas>
-
-      <a href="/" className="btn hud" style={{ top: "3vh", left: "3vw" }}>
-        ← Museum Entrance
-      </a>
-
-      <div className="year-readout" aria-hidden>
-        <span ref={yearRef}>1560</span>
+      <div className="rooms" ref={strip} onWheel={onWheel} onScroll={onScroll}>
+        {periods.map((p, i) => {
+          const shown = artistOf(p);
+          return (
+            <section key={p.id} className={`room${i === open ? " open" : ""}`} aria-label={p.name} style={{ "--accent": p.accentColor } as React.CSSProperties}>
+              <div className="room-view">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/epochs/${p.slug}.webp`} alt="" />
+              </div>
+              <button className="room-tab" onClick={() => go(i)} aria-label={`Open ${p.name}, ${p.startYear} to ${until(p.endYear)}`}>
+                <b>{p.name}</b>
+                <span>{p.startYear}</span>
+              </button>
+              <div className="room-body">
+                <div className="room-title">
+                  <p className="when">{p.startYear} to {until(p.endYear)}</p>
+                  <h2 className="font-display">{p.name}</h2>
+                  <p>{sentences(p.description, 2)}</p>
+                </div>
+                <div className="artists" role="group" aria-label={`Artists of ${p.name}`}>
+                  {p.artists.map((a) => (
+                    <button key={a.id} className="artist" aria-pressed={a === shown} onClick={() => setChosen((c) => ({ ...c, [p.slug]: a.slug }))}>
+                      {a.portraitUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={a.portraitUrl} alt="" loading="lazy" />
+                      ) : (
+                        <i>{a.name[0]}</i>
+                      )}
+                      {a.name}
+                    </button>
+                  ))}
+                </div>
+                {shown && <ArtistDetail artist={shown} />}
+              </div>
+            </section>
+          );
+        })}
       </div>
 
-      <div className="period-dock" ref={dockRef}>
-        {periods.map((p) => (
+      <nav className="ruler" aria-label="Epochs to scale">
+        {periods.map((p, i) => (
           <button
             key={p.id}
-            data-period={p.slug}
-            style={{ "--accent": p.accentColor } as React.CSSProperties}
-            onClick={() => focusPeriod(p)}
-          >
-            {p.name}
-          </button>
+            className={`ruler-span${i === open ? " on" : ""}`}
+            title={`${p.name}, ${p.startYear} to ${until(p.endYear)}`}
+            aria-label={p.name}
+            aria-current={i === open}
+            onClick={() => go(i)}
+            style={{ left: `${pct(p.startYear)}%`, width: `${pct(p.endYear) - pct(p.startYear)}%`, top: lane[i] * 20, "--accent": p.accentColor } as React.CSSProperties}
+          />
         ))}
-      </div>
-
-      <div className="timeline-hint" ref={hintRef}>
-        Scroll to travel through time · Drag to pan · Double-click a period to dive in
-      </div>
-
-      {selected && (
-        <div ref={cardRef} className="place-card">
-          <button className="close" onClick={() => setSelected(null)}>✕</button>
-          {selected.portraitUrl && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img className="portrait" src={selected.portraitUrl} alt={selected.name} />
-          )}
-          <h2>{selected.name}</h2>
-          <div className="dates">
-            {selected.birthYear ?? "?"} — {selected.deathYear ?? "present"}
-          </div>
-          <div className="rule" style={{ background: accentFor(selected) }} />
-          <p>{selected.bio}</p>
-          <p className="why">{selected.whyTheyMattered}</p>
-          <div className="actions">
-            <button className="btn" onClick={() => enterMuseum(selected.slug)}>
-              Enter their museum
-            </button>
-          </div>
-        </div>
-      )}
-
-      <div
-        ref={veilRef}
-        style={{
-          position: "fixed",
-          inset: 0,
-          background: "#050507",
-          opacity: 0,
-          pointerEvents: "none",
-          zIndex: 50,
-        }}
-      />
+        {artist?.birthYear && (
+          <div
+            className="ruler-life"
+            title={`The life of ${artist.name}`}
+            style={{ left: `${pct(artist.birthYear)}%`, width: `${pct(artist.deathYear ?? 2026) - pct(artist.birthYear)}%` }}
+          />
+        )}
+        {Array.from({ length: 9 }, (_, i) => 1200 + i * 100).map((y) => (
+          <span key={y} className="ruler-tick" style={{ left: `${pct(y)}%` }}>{y}</span>
+        ))}
+      </nav>
     </main>
   );
 }

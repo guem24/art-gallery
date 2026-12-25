@@ -197,9 +197,9 @@ async function commonsImageInfo(fileNames: string[]): Promise<Map<string, Common
           : thumb1280.replace(/\/1280px-/, `/${w}px-`);
       const entry: CommonsInfo = {
         url: info.url,
-        thumb: sized(400),
+        thumb: sized(500),
         medium: canScale && info.width > 1280 ? thumb1280 : info.url,
-        large: sized(2200),
+        large: sized(1920),
         width: info.width,
         height: info.height,
       };

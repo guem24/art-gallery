@@ -1,0 +1,330 @@
+{
+  "gone": [
+    {
+      "painting": {
+        "id": 2288,
+        "artistId": 102,
+        "title": "1936caDeKooningStudyForWilliamsburgProject",
+        "year": null,
+        "imageThumbUrl": "https://upload.wikimedia.org/wikipedia/commons/8/88/1936caDeKooningStudyForWilliamsburgProject.jpg",
+        "imageMediumUrl": "https://upload.wikimedia.org/wikipedia/commons/8/88/1936caDeKooningStudyForWilliamsburgProject.jpg",
+        "imageLargeUrl": "https://upload.wikimedia.org/wikipedia/commons/8/88/1936caDeKooningStudyForWilliamsburgProject.jpg",
+        "story": null,
+        "funFact": null,
+        "isFamous": false,
+        "commonsUrl": "https://commons.wikimedia.org/wiki/File:1936caDeKooningStudyForWilliamsburgProject.jpg",
+        "widthPx": 535,
+        "heightPx": 349
+      },
+      "artist": "willem-de-kooning"
+    },
+    {
+      "painting": {
+        "id": 2371,
+        "artistId": 41,
+        "title": "Electric Cord 1961",
+        "year": null,
+        "imageThumbUrl": "https://upload.wikimedia.org/wikipedia/commons/f/f7/Electric_Cord_1961.jpg",
+        "imageMediumUrl": "https://upload.wikimedia.org/wikipedia/commons/f/f7/Electric_Cord_1961.jpg",
+        "imageLargeUrl": "https://upload.wikimedia.org/wikipedia/commons/f/f7/Electric_Cord_1961.jpg",
+        "story": null,
+        "funFact": null,
+        "isFamous": false,
+        "commonsUrl": "https://commons.wikimedia.org/wiki/File:Electric_Cord_1961.jpg",
+        "widthPx": 579,
+        "heightPx": 841
+      },
+      "artist": "roy-lichtenstein"
+    },
+    {
+      "painting": {
+        "id": 2292,
+        "artistId": 102,
+        "title": "Untitled (c. 1976) - (1904 -1997) (44566834812)",
+        "year": null,
+        "imageThumbUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6d/Untitled_%28c._1976%29_-_Willem_de_Kooning_%281904_-1997%29_%2844566834812%29.jpg/400px-Untitled_%28c._1976%29_-_Willem_de_Kooning_%281904_-1997%29_%2844566834812%29.jpg",
+        "imageMediumUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6d/Untitled_%28c._1976%29_-_Willem_de_Kooning_%281904_-1997%29_%2844566834812%29.jpg/1280px-Untitled_%28c._1976%29_-_Willem_de_Kooning_%281904_-1997%29_%2844566834812%29.jpg",
+        "imageLargeUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6d/Untitled_%28c._1976%29_-_Willem_de_Kooning_%281904_-1997%29_%2844566834812%29.jpg/2200px-Untitled_%28c._1976%29_-_Willem_de_Kooning_%281904_-1997%29_%2844566834812%29.jpg",
+        "story": null,
+        "funFact": null,
+        "isFamous": false,
+        "commonsUrl": "https://commons.wikimedia.org/wiki/File:Untitled_(c._1976)_-_Willem_de_Kooning_(1904_-1997)_(44566834812).jpg",
+        "widthPx": 3112,
+        "heightPx": 2366
+      },
+      "artist": "willem-de-kooning"
+    },
+    {
+      "painting": {
+        "id": 2293,
+        "artistId": 102,
+        "title": "'s Masterpiece",
+        "year": null,
+        "imageThumbUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5d/WIllem_De_Kooning%27s_Masterpiece.png/400px-WIllem_De_Kooning%27s_Masterpiece.png",
+        "imageMediumUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5d/WIllem_De_Kooning%27s_Masterpiece.png/1280px-WIllem_De_Kooning%27s_Masterpiece.png",
+        "imageLargeUrl": "https://upload.wikimedia.org/wikipedia/commons/5/5d/WIllem_De_Kooning%27s_Masterpiece.png",
+        "story": null,
+        "funFact": null,
+        "isFamous": false,
+        "commonsUrl": "https://commons.wikimedia.org/wiki/File:WIllem_De_Kooning's_Masterpiece.png",
+        "widthPx": 1440,
+        "heightPx": 900
+      },
+      "artist": "willem-de-kooning"
+    },
+    {
+      "painting": {
+        "id": 2297,
+        "artistId": 102,
+        "title": "WIllem De Kooning",
+        "year": null,
+        "imageThumbUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ad/WIllem_De_Kooning.jpg/400px-WIllem_De_Kooning.jpg",
+        "imageMediumUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ad/WIllem_De_Kooning.jpg/1280px-WIllem_De_Kooning.jpg",
+        "imageLargeUrl": "https://upload.wikimedia.org/wikipedia/commons/a/ad/WIllem_De_Kooning.jpg",
+        "story": null,
+        "funFact": null,
+        "isFamous": false,
+        "commonsUrl": "https://commons.wikimedia.org/wiki/File:WIllem_De_Kooning.jpg",
+        "widthPx": 1440,
+        "heightPx": 900
+      },
+      "artist": "willem-de-kooning"
+    },
+    {
+      "painting": {
+        "id": 2298,
+        "artistId": 102,
+        "title": "Williem De Kooning",
+        "year": null,
+        "imageThumbUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f3/Williem_De_Kooning.jpg/400px-Williem_De_Kooning.jpg",
+        "imageMediumUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f3/Williem_De_Kooning.jpg/1280px-Williem_De_Kooning.jpg",
+        "imageLargeUrl": "https://upload.wikimedia.org/wikipedia/commons/f/f3/Williem_De_Kooning.jpg",
+        "story": null,
+        "funFact": null,
+        "isFamous": false,
+        "commonsUrl": "https://commons.wikimedia.org/wiki/File:Williem_De_Kooning.jpg",
+        "widthPx": 1754,
+        "heightPx": 1239
+      },
+      "artist": "willem-de-kooning"
+    },
+    {
+      "painting": {
+        "id": 2187,
+        "artistId": 96,
+        "title": "Deya and",
+        "year": null,
+        "imageThumbUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/59/Deya_and_Frida_Kahlo.jpg/400px-Deya_and_Frida_Kahlo.jpg",
+        "imageMediumUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/59/Deya_and_Frida_Kahlo.jpg/1280px-Deya_and_Frida_Kahlo.jpg",
+        "imageLargeUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/59/Deya_and_Frida_Kahlo.jpg/2200px-Deya_and_Frida_Kahlo.jpg",
+        "story": null,
+        "funFact": null,
+        "isFamous": false,
+        "commonsUrl": "https://commons.wikimedia.org/wiki/File:Deya_and_Frida_Kahlo.jpg",
+        "widthPx": 3648,
+        "heightPx": 5472
+      },
+      "artist": "frida-kahlo"
+    },
+    {
+      "painting": {
+        "id": 2167,
+        "artistId": 94,
+        "title": "The Treachery of Images",
+        "year": "1929",
+        "imageThumbUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/06/Magritte_treachery.jpg/400px-Magritte_treachery.jpg",
+        "imageMediumUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/06/Magritte_treachery.jpg/1280px-Magritte_treachery.jpg",
+        "imageLargeUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/06/Magritte_treachery.jpg/2200px-Magritte_treachery.jpg",
+        "story": "The Treachery of Images is a 1929 painting by Belgian surrealist painter René Magritte. It is also known as This Is Not a Pipe, Ceci n'est pas une pipe and The Wind and the Song. It is on display at the Los Angeles County Museum of Art.",
+        "funFact": null,
+        "isFamous": true,
+        "commonsUrl": "https://commons.wikimedia.org/wiki/File:Magritte_treachery.jpg",
+        "widthPx": 3264,
+        "heightPx": 2448
+      },
+      "artist": "rene-magritte"
+    },
+    {
+      "painting": {
+        "id": 2186,
+        "artistId": 96,
+        "title": "Autorretrato con Changuito, Frida, Museo Dolores Olmedo",
+        "year": null,
+        "imageThumbUrl": "https://upload.wikimedia.org/wikipedia/commons/8/8c/Autorretrato_con_Changuito%2C_Frida%2C_Museo_Dolores_Olmedo.jpg",
+        "imageMediumUrl": "https://upload.wikimedia.org/wikipedia/commons/8/8c/Autorretrato_con_Changuito%2C_Frida%2C_Museo_Dolores_Olmedo.jpg",
+        "imageLargeUrl": "https://upload.wikimedia.org/wikipedia/commons/8/8c/Autorretrato_con_Changuito%2C_Frida%2C_Museo_Dolores_Olmedo.jpg",
+        "story": null,
+        "funFact": null,
+        "isFamous": false,
+        "commonsUrl": "https://commons.wikimedia.org/wiki/File:Autorretrato_con_Changuito%2C_Frida%2C_Museo_Dolores_Olmedo.jpg",
+        "widthPx": 580,
+        "heightPx": 800
+      },
+      "artist": "frida-kahlo"
+    },
+    {
+      "painting": {
+        "id": 2192,
+        "artistId": 96,
+        "title": "La Columna Rota, , Museo Dolores Olmedo",
+        "year": null,
+        "imageThumbUrl": "https://upload.wikimedia.org/wikipedia/commons/8/81/La_Columna_Rota%2C_Frida_Kahlo%2C_Museo_Dolores_Olmedo.jpg",
+        "imageMediumUrl": "https://upload.wikimedia.org/wikipedia/commons/8/81/La_Columna_Rota%2C_Frida_Kahlo%2C_Museo_Dolores_Olmedo.jpg",
+        "imageLargeUrl": "https://upload.wikimedia.org/wikipedia/commons/8/81/La_Columna_Rota%2C_Frida_Kahlo%2C_Museo_Dolores_Olmedo.jpg",
+        "story": null,
+        "funFact": null,
+        "isFamous": false,
+        "commonsUrl": "https://commons.wikimedia.org/wiki/File:La_Columna_Rota%2C_Frida_Kahlo%2C_Museo_Dolores_Olmedo.jpg",
+        "widthPx": 300,
+        "heightPx": 384
+      },
+      "artist": "frida-kahlo"
+    },
+    {
+      "painting": {
+        "id": 2244,
+        "artistId": 99,
+        "title": "'Autumnal Meditation' (1958-1959) - Museo Soumaya - Mexico 2024 (2)",
+        "year": null,
+        "imageThumbUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e3/%27Autumnal_Meditation%27_%281958-1959%29_by_Giorgio_de_Chirico_-_Museo_Soumaya_-_Mexico_2024_%282%29.jpg/400px-%27Autumnal_Meditation%27_%281958-1959%29_by_Giorgio_de_Chirico_-_Museo_Soumaya_-_Mexico_2024_%282%29.jpg",
+        "imageMediumUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e3/%27Autumnal_Meditation%27_%281958-1959%29_by_Giorgio_de_Chirico_-_Museo_Soumaya_-_Mexico_2024_%282%29.jpg/1280px-%27Autumnal_Meditation%27_%281958-1959%29_by_Giorgio_de_Chirico_-_Museo_Soumaya_-_Mexico_2024_%282%29.jpg",
+        "imageLargeUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e3/%27Autumnal_Meditation%27_%281958-1959%29_by_Giorgio_de_Chirico_-_Museo_Soumaya_-_Mexico_2024_%282%29.jpg/2200px-%27Autumnal_Meditation%27_%281958-1959%29_by_Giorgio_de_Chirico_-_Museo_Soumaya_-_Mexico_2024_%282%29.jpg",
+        "story": null,
+        "funFact": null,
+        "isFamous": false,
+        "commonsUrl": "https://commons.wikimedia.org/wiki/File:'Autumnal_Meditation'_(1958-1959)_by_Giorgio_de_Chirico_-_Museo_Soumaya_-_Mexico_2024_(2).jpg",
+        "widthPx": 2328,
+        "heightPx": 1856
+      },
+      "artist": "giorgio-de-chirico"
+    },
+    {
+      "painting": {
+        "id": 2246,
+        "artistId": 99,
+        "title": "'Le Rive della Tessaglia' (1927) - Museo Soumaya - Mexico 2024",
+        "year": null,
+        "imageThumbUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/13/%27Le_Rive_della_Tessaglia%27_%281927%29_by_Giorgio_de_Chirico_-_Museo_Soumaya_-_Mexico_2024.jpg/400px-%27Le_Rive_della_Tessaglia%27_%281927%29_by_Giorgio_de_Chirico_-_Museo_Soumaya_-_Mexico_2024.jpg",
+        "imageMediumUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/13/%27Le_Rive_della_Tessaglia%27_%281927%29_by_Giorgio_de_Chirico_-_Museo_Soumaya_-_Mexico_2024.jpg/1280px-%27Le_Rive_della_Tessaglia%27_%281927%29_by_Giorgio_de_Chirico_-_Museo_Soumaya_-_Mexico_2024.jpg",
+        "imageLargeUrl": "https://upload.wikimedia.org/wikipedia/commons/1/13/%27Le_Rive_della_Tessaglia%27_%281927%29_by_Giorgio_de_Chirico_-_Museo_Soumaya_-_Mexico_2024.jpg",
+        "story": null,
+        "funFact": null,
+        "isFamous": false,
+        "commonsUrl": "https://commons.wikimedia.org/wiki/File:'Le_Rive_della_Tessaglia'_(1927)_by_Giorgio_de_Chirico_-_Museo_Soumaya_-_Mexico_2024.jpg",
+        "widthPx": 1930,
+        "heightPx": 2217
+      },
+      "artist": "giorgio-de-chirico"
+    },
+    {
+      "painting": {
+        "id": 2245,
+        "artistId": 99,
+        "title": "'Horse and Zebra' (1929) - Museo Soumaya - Mexico 2024",
+        "year": null,
+        "imageThumbUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7a/%27Horse_and_Zebra%27_%281929%29_by_Giorgio_de_Chirico_-_Museo_Soumaya_-_Mexico_2024.jpg/400px-%27Horse_and_Zebra%27_%281929%29_by_Giorgio_de_Chirico_-_Museo_Soumaya_-_Mexico_2024.jpg",
+        "imageMediumUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7a/%27Horse_and_Zebra%27_%281929%29_by_Giorgio_de_Chirico_-_Museo_Soumaya_-_Mexico_2024.jpg/1280px-%27Horse_and_Zebra%27_%281929%29_by_Giorgio_de_Chirico_-_Museo_Soumaya_-_Mexico_2024.jpg",
+        "imageLargeUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7a/%27Horse_and_Zebra%27_%281929%29_by_Giorgio_de_Chirico_-_Museo_Soumaya_-_Mexico_2024.jpg/2200px-%27Horse_and_Zebra%27_%281929%29_by_Giorgio_de_Chirico_-_Museo_Soumaya_-_Mexico_2024.jpg",
+        "story": null,
+        "funFact": null,
+        "isFamous": false,
+        "commonsUrl": "https://commons.wikimedia.org/wiki/File:'Horse_and_Zebra'_(1929)_by_Giorgio_de_Chirico_-_Museo_Soumaya_-_Mexico_2024.jpg",
+        "widthPx": 2327,
+        "heightPx": 2899
+      },
+      "artist": "giorgio-de-chirico"
+    },
+    {
+      "painting": {
+        "id": 2260,
+        "artistId": 99,
+        "title": "De Chirico Giorgio, Gesù Divino Lavoratore,1951",
+        "year": null,
+        "imageThumbUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b5/De_Chirico_Giorgio%2C_Ges%C3%B9_Divino_Lavoratore%2C1951.jpg/400px-De_Chirico_Giorgio%2C_Ges%C3%B9_Divino_Lavoratore%2C1951.jpg",
+        "imageMediumUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b5/De_Chirico_Giorgio%2C_Ges%C3%B9_Divino_Lavoratore%2C1951.jpg/1280px-De_Chirico_Giorgio%2C_Ges%C3%B9_Divino_Lavoratore%2C1951.jpg",
+        "imageLargeUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b5/De_Chirico_Giorgio%2C_Ges%C3%B9_Divino_Lavoratore%2C1951.jpg/2200px-De_Chirico_Giorgio%2C_Ges%C3%B9_Divino_Lavoratore%2C1951.jpg",
+        "story": null,
+        "funFact": null,
+        "isFamous": false,
+        "commonsUrl": "https://commons.wikimedia.org/wiki/File:De_Chirico_Giorgio%2C_Ges%C3%B9_Divino_Lavoratore%2C1951.jpg",
+        "widthPx": 7944,
+        "heightPx": 10154
+      },
+      "artist": "giorgio-de-chirico"
+    },
+    {
+      "painting": {
+        "id": 2262,
+        "artistId": 99,
+        "title": "De-Chirico-Niobe-en-deuil-600x903",
+        "year": null,
+        "imageThumbUrl": "https://upload.wikimedia.org/wikipedia/commons/9/90/De-Chirico-Niobe-en-deuil-600x903.jpg",
+        "imageMediumUrl": "https://upload.wikimedia.org/wikipedia/commons/9/90/De-Chirico-Niobe-en-deuil-600x903.jpg",
+        "imageLargeUrl": "https://upload.wikimedia.org/wikipedia/commons/9/90/De-Chirico-Niobe-en-deuil-600x903.jpg",
+        "story": null,
+        "funFact": null,
+        "isFamous": false,
+        "commonsUrl": "https://commons.wikimedia.org/wiki/File:De-Chirico-Niobe-en-deuil-600x903.jpg",
+        "widthPx": 600,
+        "heightPx": 903
+      },
+      "artist": "giorgio-de-chirico"
+    },
+    {
+      "painting": {
+        "id": 2257,
+        "artistId": 99,
+        "title": "Archeologi Misteriosi",
+        "year": null,
+        "imageThumbUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/31/Archeologi_Misteriosi_-_Giorgio_de_Chirico.png/400px-Archeologi_Misteriosi_-_Giorgio_de_Chirico.png",
+        "imageMediumUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/31/Archeologi_Misteriosi_-_Giorgio_de_Chirico.png/1280px-Archeologi_Misteriosi_-_Giorgio_de_Chirico.png",
+        "imageLargeUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/31/Archeologi_Misteriosi_-_Giorgio_de_Chirico.png/2200px-Archeologi_Misteriosi_-_Giorgio_de_Chirico.png",
+        "story": null,
+        "funFact": null,
+        "isFamous": false,
+        "commonsUrl": "https://commons.wikimedia.org/wiki/File:Archeologi_Misteriosi_-_Giorgio_de_Chirico.png",
+        "widthPx": 2304,
+        "heightPx": 2771
+      },
+      "artist": "giorgio-de-chirico"
+    },
+    {
+      "painting": {
+        "id": 2267,
+        "artistId": 100,
+        "title": "Pollock signature",
+        "year": null,
+        "imageThumbUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/51/Pollock_signature_%28cropped%29.jpg/400px-Pollock_signature_%28cropped%29.jpg",
+        "imageMediumUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/51/Pollock_signature_%28cropped%29.jpg/1280px-Pollock_signature_%28cropped%29.jpg",
+        "imageLargeUrl": "https://upload.wikimedia.org/wikipedia/commons/5/51/Pollock_signature_%28cropped%29.jpg",
+        "story": null,
+        "funFact": null,
+        "isFamous": false,
+        "commonsUrl": "https://commons.wikimedia.org/wiki/File:Pollock_signature_(cropped).jpg",
+        "widthPx": 1864,
+        "heightPx": 1250
+      },
+      "artist": "jackson-pollock"
+    }
+  ],
+  "moved": [
+    {
+      "painting": {
+        "id": 1900,
+        "artistId": 82,
+        "title": "The Night Café",
+        "year": "1888",
+        "imageThumbUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5e/Vincent_Willem_van_Gogh_076.jpg/400px-Vincent_Willem_van_Gogh_076.jpg",
+        "imageMediumUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5e/Vincent_Willem_van_Gogh_076.jpg/1280px-Vincent_Willem_van_Gogh_076.jpg",
+        "imageLargeUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5e/Vincent_Willem_van_Gogh_076.jpg/2200px-Vincent_Willem_van_Gogh_076.jpg",
+        "story": "The Night Café is an oil painting created by Dutch artist Vincent van Gogh in September 1888 in Arles. Its title is inscribed lower right beneath the signature. The painting is owned by Yale University and is currently held at the Yale University Art Gallery in New Haven, Connecticut.",
+        "funFact": null,
+        "isFamous": true,
+        "commonsUrl": "https://commons.wikimedia.org/wiki/File:Vincent_Willem_van_Gogh_076.jpg",
+        "widthPx": 3000,
+        "heightPx": 2368
+      },
+      "artist": "vincent-van-gogh"
+    }
+  ]
+}

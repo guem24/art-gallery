@@ -14,7 +14,7 @@ const body = Inter({ subsets: ["latin"], variable: "--font-body" });
 export const metadata: Metadata = {
   title: "The Infinite Museum",
   description:
-    "An interactive 3D museum of art history — walk the galleries of the masters, from Gothic to contemporary art.",
+    "An interactive 3D museum of art history - walk the galleries of the masters, from Gothic to contemporary art.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

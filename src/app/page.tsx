@@ -8,7 +8,7 @@ export default async function Home() {
   try {
     surpriseSlug = await getRandomArtistSlug();
   } catch {
-    // DB not seeded yet — landing still renders
+    // DB not seeded yet - landing still renders
   }
   return <Landing surpriseSlug={surpriseSlug} />;
 }

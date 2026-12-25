@@ -1,7 +1,8 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, desc, eq, sql } from "drizzle-orm";
 import { db } from "./index";
 import { artists, paintings, periods } from "./schema";
 import { selectWeeklyPaintings } from "@/lib/rotation";
+import { servedImageUrl } from "@/lib/wikimedia";
 
 export type Period = typeof periods.$inferSelect;
 export type Artist = typeof artists.$inferSelect;
@@ -14,7 +15,7 @@ export interface PeriodWithArtists extends Period {
 export async function getPeriodsWithArtists(): Promise<PeriodWithArtists[]> {
   const [allPeriods, allArtists] = await Promise.all([
     db.select().from(periods).orderBy(asc(periods.startYear)),
-    db.select().from(artists).orderBy(asc(artists.activeFrom)),
+    db.select().from(artists).orderBy(asc(artists.activeFrom), asc(artists.id)),
   ]);
   return allPeriods.map((p) => ({
     ...p,
@@ -32,9 +33,68 @@ export async function getArtistBySlug(slug: string) {
   return rows[0] ?? null;
 }
 
+/** Wikimedia only serves certain thumbnail widths; see servedImageUrl. */
+const withServedImages = (p: Painting): Painting => ({
+  ...p,
+  imageThumbUrl: servedImageUrl(p.imageThumbUrl, 500),
+  imageMediumUrl: servedImageUrl(p.imageMediumUrl),
+  imageLargeUrl: servedImageUrl(p.imageLargeUrl, 1920),
+});
+
 export async function getWeeklyPaintingsForArtist(artistId: number): Promise<Painting[]> {
   const all = await db.select().from(paintings).where(eq(paintings.artistId, artistId));
-  return selectWeeklyPaintings(all, artistId);
+  return selectWeeklyPaintings(all, artistId).map(withServedImages);
+}
+
+export interface Neighbour {
+  slug: string;
+  name: string;
+  period: string;
+}
+
+/** The artists before and after this one, walking through all of art history. */
+export async function getNeighbours(slug: string): Promise<{ previous: Neighbour; next: Neighbour }> {
+  const all: Neighbour[] = await db
+    .select({ slug: artists.slug, name: artists.name, period: periods.name })
+    .from(artists)
+    .innerJoin(periods, eq(artists.periodId, periods.id))
+    .orderBy(asc(periods.startYear), asc(artists.activeFrom), asc(artists.id));
+  const i = all.findIndex((a) => a.slug === slug);
+  return { previous: all[(i - 1 + all.length) % all.length], next: all[(i + 1) % all.length] };
+}
+
+export interface ArtistPreview extends Artist {
+  works: Pick<Painting, "id" | "title" | "imageThumbUrl" | "widthPx" | "heightPx">[];
+}
+export interface PeriodPreview extends Period {
+  artists: ArtistPreview[];
+}
+
+const PREVIEW_WORKS = 4;
+
+/** Everything the timeline shows: periods, their artists and a few works each. */
+export async function getTimeline(): Promise<PeriodPreview[]> {
+  const [all, works] = await Promise.all([
+    getPeriodsWithArtists(),
+    db
+      .select({
+        id: paintings.id,
+        artistId: paintings.artistId,
+        title: paintings.title,
+        imageThumbUrl: paintings.imageThumbUrl,
+        widthPx: paintings.widthPx,
+        heightPx: paintings.heightPx,
+      })
+      .from(paintings)
+      .orderBy(desc(paintings.isFamous), asc(paintings.id)),
+  ]);
+  const byArtist = new Map<number, ArtistPreview["works"]>();
+  for (const { artistId, ...w } of works) {
+    const list = byArtist.get(artistId) ?? [];
+    if (list.length < PREVIEW_WORKS) list.push({ ...w, imageThumbUrl: servedImageUrl(w.imageThumbUrl, 500) });
+    byArtist.set(artistId, list);
+  }
+  return all.map((p) => ({ ...p, artists: p.artists.map((a) => ({ ...a, works: byArtist.get(a.id) ?? [] })) }));
 }
 
 export async function getRandomArtistSlug(): Promise<string | null> {

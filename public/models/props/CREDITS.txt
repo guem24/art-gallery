@@ -1,0 +1,11 @@
+rolltop_desk, bookcase_tall, bookcase_wide and easel are compressed copies of the
+models below. The originals are in git history before the 2026-12 redesign.
+Everything else in this folder is CC0 from polyhaven.com.
+
+"Antique wooden bookcase - Game model" (https://skfb.ly/orwXu) by Lorenzo Drago is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+
+"Bookshelf, Dark Wood w/ books" (https://skfb.ly/oFWrw) by Tigrotto is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+
+"Antique wooden desk with props" (https://skfb.ly/oHrDH) by shuvalov.di is licensed under Creative Commons Attribution-ShareAlike (http://creativecommons.org/licenses/by-sa/4.0/).
+
+"Wooden Easel Stand - Game asset" (https://skfb.ly/ozFUn) by filipp.aronovits is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
