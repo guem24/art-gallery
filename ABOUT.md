@@ -134,7 +134,7 @@ A thin query layer the pages call directly:
 - `getPeriodsWithArtists()` — everything the timeline needs, in two queries.
 - `getArtistBySlug(slug)` — artist + their period (joined).
 - `getWeeklyPaintingsForArtist(id)` — see rotation below.
-- `getRandomArtistSlug()` — powers the "Surprise Me!" door.
+- `getArtistSlugs()` - which galleries to build ahead, and the "Surprise me" door.
 
 ### The weekly rotation trick (`src/lib/rotation.ts`)
 
@@ -172,8 +172,16 @@ a reason to come back without any per-user state.
 - `?debug` on a gallery URL shows world coordinates for placing props.
 - `node scripts/fetch-assets.mjs` downloads and compresses the CC0 textures, skies
   and models from Poly Haven into `public/`.
+- Loading order: the artist's page shows at once over a blurred still. Walls and
+  floor load first, shaders are built in the background (`compile.ts`), then come
+  furniture, small painting previews and finally the full-size paintings, nearest
+  first (`src/lib/imageQueue.ts`). The timeline fetches the open epoch's walls in
+  advance (`warm.ts`).
+- A file that fails to load is left out (`Fallback.tsx`). Without WebGL the visitor
+  gets the paintings as a plain page (`FlatGallery.tsx`).
 - `public/epochs/<period>.webp` are screenshots of the rooms, used by the timeline
-  and the landing page. Retake them after changing a room.
+  and the landing page. Retake them after changing a room, and scale a copy to
+  640 px wide into `public/epochs/small/`.
 
 ### The API routes (`src/app/api/`)
 

@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getArtistBySlug, getNeighbours, getWeeklyPaintingsForArtist } from "@/db/queries";
+import { getArtistBySlug, getArtistSlugs, getNeighbours, getWeeklyPaintingsForArtist } from "@/db/queries";
 import Museum from "@/components/museum/Museum";
 
-export const dynamic = "force-dynamic";
+// built ahead so a gallery opens without waiting for the database; refreshed
+// hourly because the lesser-known works change every week
+export const revalidate = 3600;
+export const generateStaticParams = async () => (await getArtistSlugs()).map((slug) => ({ slug }));
 
 type Props = { params: Promise<{ slug: string }> };
 

@@ -1,15 +1,19 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useThree } from "@react-three/fiber";
 import { Clone, useGLTF } from "@react-three/drei";
 import * as THREE from "three";
+import { compileAhead } from "./compile";
 import { shadowMaterial } from "./shading";
 import type { PropSpec } from "./types";
 
+export const modelUrl = (model: string) => `/models/props/${model}.glb`;
+
 // Never call useGLTF.preload() at module scope: it runs during SSR and hangs.
 /** A piece of furniture: centred, standing on the floor (or hanging from y). */
-export default function Prop({ model, x, z, y = 0, rotationY = 0, height, tint, hanging, floating }: PropSpec) {
-  const { scene } = useGLTF(`/models/props/${model}.glb`);
+export default function Prop({ model, x, z, y = 0, rotationY = 0, height, tint, hanging, floating, mirrored = true }: PropSpec & { /** the floor reflects it */ mirrored?: boolean }) {
+  const { scene } = useGLTF(modelUrl(model));
   const fit = useMemo(() => {
     scene.traverse((o) => {
       // some game assets ship a second, overlapping level of detail
@@ -33,8 +37,25 @@ export default function Prop({ model, x, z, y = 0, rotationY = 0, height, tint, 
     return copy;
   }, [scene, tint]);
   const underneath = useMemo(() => shadowMaterial(0.6), []);
+  // appears once its shaders are built, so moving around never stutters
+  const group = useRef<THREE.Group>(null);
+  const { gl, camera, scene: world } = useThree();
+  useLayoutEffect(() => {
+    group.current!.visible = false;
+  }, []);
+  useEffect(() => {
+    let gone = false;
+    compileAhead(gl, group.current!, camera, world, mirrored).then(() => {
+      if (gone) return;
+      group.current!.visible = true;
+      world.userData.newShadows = true;
+    });
+    return () => {
+      gone = true;
+    };
+  }, [gl, camera, world, mirrored, object]);
   return (
-    <group position={[x, y, z]} rotation={[0, rotationY, 0]} scale={fit.scale}>
+    <group ref={group} position={[x, y, z]} rotation={[0, rotationY, 0]} scale={fit.scale}>
       <group position={fit.offset as unknown as THREE.Vector3Tuple}>
         <Clone object={object} castShadow receiveShadow />
       </group>

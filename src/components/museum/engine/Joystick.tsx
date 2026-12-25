@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /** On-screen movement stick; writes a normalised {x, y} the Walker reads. */
 export default function Joystick({ moveRef }: { moveRef: React.RefObject<{ x: number; y: number }> }) {
@@ -25,6 +25,14 @@ export default function Joystick({ moveRef }: { moveRef: React.RefObject<{ x: nu
     setKnob({ x: 0, y: 0 });
     moveRef.current.x = moveRef.current.y = 0;
   };
+
+  // the stick disappears when a painting opens, even with a thumb still on it
+  useEffect(() => {
+    const move = moveRef.current;
+    return () => {
+      move.x = move.y = 0;
+    };
+  }, [moveRef]);
 
   return (
     <div

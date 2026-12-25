@@ -1,14 +1,24 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { useTexture, MeshReflectorMaterial } from "@react-three/drei";
+import { MeshReflectorMaterial } from "@react-three/drei";
 import * as THREE from "three";
+import { useBitmapTextures } from "./bitmap";
 import { Kit } from "./kit";
 import type { Room } from "./layout";
 import { contactGeometry, cornerShade, haloPoints, shadowMaterial, softGlow } from "./shading";
 import type { Epoch, MaterialSpec } from "./types";
 
+/** Whether the floor is a real mirror, which draws the room a second time. */
+export const mirrors = (epoch: Epoch, lite: boolean) => (epoch.floor.polish ?? 0) > 0 && !lite;
+
 const MAPS = ["color", "normal", "rough"] as const;
+
+/** Every scan a building is made of. */
+export const surfaceUrls = (epoch: Epoch) =>
+  [...new Set([...Object.values(epoch.materials), epoch.floor].flatMap((s) => (s.tex ? [s.tex] : [])))].flatMap((n) =>
+    MAPS.map((m) => `/textures/${n}/${m}.webp`)
+  );
 
 const averages = new WeakMap<object, THREE.Color>();
 /** Mean colour of a scan, so tints can be given as the colour one wants to see. */
@@ -44,7 +54,7 @@ function useSurfaces(specs: Record<string, MaterialSpec>) {
     () => [...new Set(Object.values(specs).flatMap((s) => (s.tex ? [s.tex] : [])))],
     [specs]
   );
-  const loaded = useTexture(names.flatMap((n) => MAPS.map((m) => `/textures/${n}/${m}.webp`)));
+  const loaded = useBitmapTextures(names.flatMap((n) => MAPS.map((m) => `/textures/${n}/${m}.webp`)));
   const surfaces = useMemo(() => {
     const out: Record<string, Partial<Record<(typeof MAPS)[number], THREE.Texture>>> = {};
     for (const [key, spec] of Object.entries(specs)) {
@@ -225,7 +235,7 @@ export default function Shell({
         />
       ))}
       <mesh geometry={floorGeometry} receiveShadow>
-        {polish > 0 && !lite ? (
+        {mirrors(epoch, lite) ? (
           <MeshReflectorMaterial
             ref={shadeFloor as React.Ref<never>}
             map={maps?.color}

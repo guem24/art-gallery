@@ -65,15 +65,17 @@ export function Walker({
   const tmp = useRef({ fwd: new THREE.Vector3(), right: new THREE.Vector3(), wish: new THREE.Vector3(), euler: new THREE.Euler(0, 0, 0, "YXZ") });
 
   useEffect(() => {
+    // keys released while the window is in the background never fire keyup
+    const clear = () => {
+      keys.current = {};
+    };
     const down = (e: KeyboardEvent) => {
+      // shortcuts such as Cmd+S: macOS never reports the letter being released
+      if (e.metaKey || e.ctrlKey || e.altKey) return clear();
       keys.current[e.code] = true;
     };
     const up = (e: KeyboardEvent) => {
       keys.current[e.code] = false;
-    };
-    // keys released while the window is in the background never fire keyup
-    const clear = () => {
-      keys.current = {};
     };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);

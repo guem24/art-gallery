@@ -1,14 +1,14 @@
-import { getRandomArtistSlug } from "@/db/queries";
+import { getArtistSlugs } from "@/db/queries";
 import Landing from "@/components/landing/Landing";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 3600;
 
 export default async function Home() {
-  let surpriseSlug: string | null = null;
+  let slugs: string[] = [];
   try {
-    surpriseSlug = await getRandomArtistSlug();
+    slugs = await getArtistSlugs();
   } catch {
     // DB not seeded yet - landing still renders
   }
-  return <Landing surpriseSlug={surpriseSlug} />;
+  return <Landing slugs={slugs} />;
 }

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { enqueue } from "./imageQueue";
 
 const RETRIES = 4;
 
@@ -17,58 +18,85 @@ async function fetchPatiently(url: string, signal: AbortSignal) {
 }
 
 /**
- * Loads a remote image as a texture via fetch + 2D canvas. Avoids the
- * crossOrigin <img> cache pitfalls of THREE.TextureLoader AND the silent
- * blank-texture quirks some browsers have when uploading ImageBitmaps
- * directly to WebGL.
+ * Loads an image as a texture via fetch + 2D canvas. Avoids the crossOrigin
+ * <img> cache pitfalls of THREE.TextureLoader AND the silent blank-texture
+ * quirks some browsers have when uploading ImageBitmaps directly to WebGL.
  */
-export function useSafeTexture(url: string | null | undefined) {
+async function loadTexture(url: string, signal: AbortSignal): Promise<THREE.Texture> {
+  let texture: THREE.Texture;
+  try {
+    const blob = await (await fetchPatiently(url, signal)).blob();
+    const bitmap = await createImageBitmap(blob);
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    texture = new THREE.CanvasTexture(canvas);
+  } catch (e) {
+    if (signal.aborted) throw e;
+    console.warn(`texture load failed, trying the classic loader: ${url}`, e);
+    texture = await new THREE.TextureLoader().setCrossOrigin("anonymous").loadAsync(url);
+  }
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  return texture;
+}
+
+/** Every preview goes before the first full-size picture. */
+export const FULL_SIZE = 1000;
+
+/**
+ * A remote picture that appears early and sharpens later: the small `preview`
+ * first, then `url`. `rank` says how much the visitor needs it right now
+ * (lower = sooner) and may change while the picture waits.
+ */
+export function useSafeTexture(url: string, preview: string, rank: () => number) {
   const [tex, setTex] = useState<THREE.Texture | null>(null);
   const [failed, setFailed] = useState(false);
+  const rankRef = useRef(rank);
+  rankRef.current = rank;
 
   useEffect(() => {
-    if (!url) return;
-    let alive = true;
     const abort = new AbortController();
-    let texture: THREE.Texture | null = null;
+    let current: THREE.Texture | null = null;
+    let sharp = false;
 
-    (async () => {
-      try {
-        const res = await fetchPatiently(url, abort.signal);
-        const blob = await res.blob();
-        const bitmap = await createImageBitmap(blob);
-        const canvas = document.createElement("canvas");
-        canvas.width = bitmap.width;
-        canvas.height = bitmap.height;
-        canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
-        bitmap.close();
-        if (!alive) return;
-        texture = new THREE.CanvasTexture(canvas);
-        texture.colorSpace = THREE.SRGBColorSpace;
-        texture.anisotropy = 8;
-        setTex(texture);
-      } catch (e) {
-        if (!alive) return;
-        console.warn(`texture load failed: ${url}`, e);
-        // fallback: classic loader
-        const loader = new THREE.TextureLoader();
-        loader.setCrossOrigin("anonymous");
-        loader.load(url, (t) => {
-          if (!alive) return;
-          t.colorSpace = THREE.SRGBColorSpace;
-          t.anisotropy = 8;
-          texture = t;
-          setTex(t);
-        }, undefined, () => alive && setFailed(true));
-      }
-    })();
+    const show = (t: THREE.Texture) => {
+      if (abort.signal.aborted) return t.dispose();
+      current?.dispose();
+      current = t;
+      setTex(t);
+    };
+    const leave: (() => void)[] = [];
+    if (preview !== url)
+      leave.push(
+        enqueue({
+          rank: () => rankRef.current(),
+          run: () => loadTexture(preview, abort.signal).then((t) => (sharp ? t.dispose() : show(t)), () => {}),
+        })
+      );
+    leave.push(
+      enqueue({
+        rank: () => rankRef.current() + (preview === url ? 0 : FULL_SIZE),
+        run: () =>
+          loadTexture(url, abort.signal).then(
+            (t) => {
+              sharp = true;
+              show(t);
+            },
+            // a preview is still better than an empty frame
+            () => void (!abort.signal.aborted && !current && setFailed(true))
+          ),
+      })
+    );
 
     return () => {
-      alive = false;
+      leave.forEach((f) => f());
       abort.abort();
-      texture?.dispose();
+      current?.dispose();
     };
-  }, [url]);
+  }, [url, preview]);
 
   return { tex, failed };
 }

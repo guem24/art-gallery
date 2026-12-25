@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ArtistPreview, PeriodPreview } from "@/db/queries";
 
 const FROM = 1120;
@@ -22,7 +22,7 @@ function lanes(periods: PeriodPreview[]) {
 
 const sentences = (text: string, n: number) => (text.match(/[^.!?]+[.!?]+(\s|$)/g) ?? [text]).slice(0, n).join("").trim();
 
-function ArtistDetail({ artist }: { artist: ArtistPreview }) {
+function ArtistDetail({ artist, pictures }: { artist: ArtistPreview; pictures: boolean }) {
   return (
     <div className="artist-detail">
       <div>
@@ -35,7 +35,7 @@ function ArtistDetail({ artist }: { artist: ArtistPreview }) {
         </Link>
       </div>
       <div className="works" aria-hidden>
-        {artist.works.slice(0, 3).map((w) => (
+        {pictures && artist.works.slice(0, 3).map((w) => (
           // eslint-disable-next-line @next/next/no-img-element
           <img key={w.id} src={w.imageThumbUrl} alt="" title={w.title} loading="lazy" onError={(e) => (e.currentTarget.style.display = "none")} />
         ))}
@@ -52,6 +52,8 @@ function ArtistDetail({ artist }: { artist: ArtistPreview }) {
 export default function Timeline({ periods }: { periods: PeriodPreview[] }) {
   const [open, setOpen] = useState(0);
   const [chosen, setChosen] = useState<Record<string, string>>({});
+  const [visited, setVisited] = useState<ReadonlySet<number>>(new Set());
+  useEffect(() => setVisited((v) => (v.has(open) ? v : new Set(v).add(open))), [open]);
   const strip = useRef<HTMLDivElement>(null);
   const lane = useMemo(() => lanes(periods), [periods]);
 
@@ -71,20 +73,38 @@ export default function Timeline({ periods }: { periods: PeriodPreview[] }) {
   const go = useCallback(
     (i: number, behavior?: ScrollBehavior) => {
       const n = Math.max(0, Math.min(periods.length - 1, i));
+      moved.current = true;
       setOpen(n);
       reveal(n, behavior);
     },
     [periods.length, reveal]
   );
 
-  // coming back from a gallery reopens its epoch and artist
-  useEffect(() => {
+  // coming back from a gallery reopens its epoch and artist, before the first paint
+  useLayoutEffect(() => {
     const at = new URLSearchParams(location.search).get("at");
     const i = periods.findIndex((p) => p.artists.some((a) => a.slug === at));
     if (!at || i < 0) return;
     setChosen({ [periods[i].slug]: at });
-    go(i, "instant");
-  }, [periods, go]);
+    setOpen(i);
+    reveal(i, "instant");
+  }, [periods, reveal]);
+
+  // the address remembers the place, so the browser's Back button returns to it
+  const moved = useRef(false);
+  useEffect(() => {
+    if (!moved.current) return;
+    const slug = artistOf(periods[open])?.slug;
+    if (slug) history.replaceState(null, "", `?at=${slug}`);
+  }, [open, periods, artistOf]);
+
+  // get the open epoch's building ready while the visitor chooses an artist
+  const openSlug = periods[open]?.slug;
+  useEffect(() => {
+    if (!openSlug) return;
+    const t = setTimeout(() => void import("../museum/warm").then((m) => m.warmEpoch(openSlug)), 700);
+    return () => clearTimeout(t);
+  }, [openSlug]);
 
   // where the artists are a scrolling row, keep the chosen one visible
   useEffect(() => {
@@ -96,6 +116,7 @@ export default function Timeline({ periods }: { periods: PeriodPreview[] }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return; // Cmd+arrow is the browser's Back
       if (e.key === "ArrowRight") go(open + 1);
       if (e.key === "ArrowLeft") go(open - 1);
     };
@@ -120,6 +141,11 @@ export default function Timeline({ periods }: { periods: PeriodPreview[] }) {
     return () => ro.disconnect();
   }, [reveal]);
 
+  const choose = (p: PeriodPreview, a: ArtistPreview) => {
+    moved.current = true;
+    setChosen((c) => ({ ...c, [p.slug]: a.slug }));
+  };
+
   // one flick of the wheel = one epoch
   const wheel = useRef({ sum: 0, last: 0, moved: 0 });
   const onWheel = (e: React.WheelEvent) => {
@@ -141,7 +167,10 @@ export default function Timeline({ periods }: { periods: PeriodPreview[] }) {
     if (el.scrollWidth <= el.clientWidth + 1) return;
     const mid = el.scrollLeft + el.clientWidth / 2;
     const i = Array.from(el.children).findIndex((c) => (c as HTMLElement).offsetLeft + (c as HTMLElement).offsetWidth > mid);
-    if (i >= 0 && i !== open) setOpen(i);
+    if (i >= 0 && i !== open) {
+      moved.current = true;
+      setOpen(i);
+    }
   };
 
   if (!periods.length) {
@@ -154,6 +183,8 @@ export default function Timeline({ periods }: { periods: PeriodPreview[] }) {
     );
   }
 
+  // pictures of the other epochs would keep the chosen gallery waiting
+  const near = (i: number) => Math.abs(i - open) <= 1 || visited.has(i);
   const period = periods[open];
   const artist = artistOf(period);
 
@@ -171,7 +202,11 @@ export default function Timeline({ periods }: { periods: PeriodPreview[] }) {
             <section key={p.id} className={`room${i === open ? " open" : ""}`} aria-label={p.name} style={{ "--accent": p.accentColor } as React.CSSProperties}>
               <div className="room-view">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/epochs/${p.slug}.webp`} alt="" />
+                <img src={`/epochs/small/${p.slug}.webp`} alt="" fetchPriority="low" />
+                {near(i) && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={`/epochs/${p.slug}.webp`} alt="" fetchPriority={i === open ? "high" : "low"} />
+                )}
               </div>
               <button className="room-tab" onClick={() => go(i)} aria-label={`Open ${p.name}, ${p.startYear} to ${until(p.endYear)}`}>
                 <b>{p.name}</b>
@@ -185,8 +220,8 @@ export default function Timeline({ periods }: { periods: PeriodPreview[] }) {
                 </div>
                 <div className="artists" role="group" aria-label={`Artists of ${p.name}`}>
                   {p.artists.map((a) => (
-                    <button key={a.id} className="artist" aria-pressed={a === shown} onClick={() => setChosen((c) => ({ ...c, [p.slug]: a.slug }))}>
-                      {a.portraitUrl ? (
+                    <button key={a.id} className="artist" aria-pressed={a === shown} onClick={() => choose(p, a)}>
+                      {a.portraitUrl && near(i) ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={a.portraitUrl} alt="" loading="lazy" />
                       ) : (
@@ -196,7 +231,7 @@ export default function Timeline({ periods }: { periods: PeriodPreview[] }) {
                     </button>
                   ))}
                 </div>
-                {shown && <ArtistDetail artist={shown} />}
+                {shown && <ArtistDetail artist={shown} pictures={near(i)} />}
               </div>
             </section>
           );

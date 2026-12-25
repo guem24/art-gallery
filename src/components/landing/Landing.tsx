@@ -1,11 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /** The front door: a real view into one of the galleries. */
-export default function Landing({ surpriseSlug }: { surpriseSlug: string | null }) {
+export default function Landing({ slugs }: { slugs: string[] }) {
   const view = useRef<HTMLImageElement>(null);
+
+  // drawn in the browser: the page itself is the same for everyone
+  const [surprise, setSurprise] = useState(slugs[0]);
+  useEffect(() => setSurprise(slugs[Math.floor(Math.random() * slugs.length)]), [slugs]);
 
   // the room shifts slightly with the pointer, like leaning to look inside
   useEffect(() => {
@@ -42,7 +46,7 @@ export default function Landing({ surpriseSlug }: { surpriseSlug: string | null 
         </p>
         <div className="entrance-actions">
           <Link className="btn primary" href="/timeline">Choose an epoch</Link>
-          {surpriseSlug && <Link className="btn" href={`/museum/${surpriseSlug}`}>Surprise me</Link>}
+          {surprise && <Link className="btn" href={`/museum/${surprise}`}>Surprise me</Link>}
         </div>
       </div>
     </main>

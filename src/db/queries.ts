@@ -1,8 +1,9 @@
+import { cache } from "react";
 import { asc, desc, eq, sql } from "drizzle-orm";
 import { db } from "./index";
 import { artists, paintings, periods } from "./schema";
 import { selectWeeklyPaintings } from "@/lib/rotation";
-import { servedImageUrl } from "@/lib/wikimedia";
+import { previewImageUrl, servedImageUrl } from "@/lib/wikimedia";
 
 export type Period = typeof periods.$inferSelect;
 export type Artist = typeof artists.$inferSelect;
@@ -23,7 +24,8 @@ export async function getPeriodsWithArtists(): Promise<PeriodWithArtists[]> {
   }));
 }
 
-export async function getArtistBySlug(slug: string) {
+/** Cached per request: a gallery needs it for its title and for its content. */
+export const getArtistBySlug = cache(async (slug: string) => {
   const rows = await db
     .select({ artist: artists, period: periods })
     .from(artists)
@@ -31,12 +33,12 @@ export async function getArtistBySlug(slug: string) {
     .where(eq(artists.slug, slug))
     .limit(1);
   return rows[0] ?? null;
-}
+});
 
 /** Wikimedia only serves certain thumbnail widths; see servedImageUrl. */
 const withServedImages = (p: Painting): Painting => ({
   ...p,
-  imageThumbUrl: servedImageUrl(p.imageThumbUrl, 500),
+  imageThumbUrl: previewImageUrl(p.imageThumbUrl, p.widthPx),
   imageMediumUrl: servedImageUrl(p.imageMediumUrl),
   imageLargeUrl: servedImageUrl(p.imageLargeUrl, 1920),
 });
@@ -91,17 +93,13 @@ export async function getTimeline(): Promise<PeriodPreview[]> {
   const byArtist = new Map<number, ArtistPreview["works"]>();
   for (const { artistId, ...w } of works) {
     const list = byArtist.get(artistId) ?? [];
-    if (list.length < PREVIEW_WORKS) list.push({ ...w, imageThumbUrl: servedImageUrl(w.imageThumbUrl, 500) });
+    if (list.length < PREVIEW_WORKS) list.push({ ...w, imageThumbUrl: previewImageUrl(w.imageThumbUrl, w.widthPx) });
     byArtist.set(artistId, list);
   }
   return all.map((p) => ({ ...p, artists: p.artists.map((a) => ({ ...a, works: byArtist.get(a.id) ?? [] })) }));
 }
 
-export async function getRandomArtistSlug(): Promise<string | null> {
-  const rows = await db
-    .select({ slug: artists.slug })
-    .from(artists)
-    .orderBy(sql`random()`)
-    .limit(1);
-  return rows[0]?.slug ?? null;
+export async function getArtistSlugs(): Promise<string[]> {
+  const rows = await db.select({ slug: artists.slug }).from(artists).orderBy(asc(artists.id));
+  return rows.map((r) => r.slug);
 }

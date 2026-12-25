@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { Suspense, useEffect, useMemo } from "react";
+import { useThree } from "@react-three/fiber";
 import { Text } from "@react-three/drei";
 import * as THREE from "three";
 import type { Painting } from "@/db/queries";
 import { useSafeTexture } from "@/lib/useSafeTexture";
 import { frameGeometry } from "./frames";
+import { LABEL_FONT } from "./parts";
 import type { Slot } from "./layout";
 import type { FrameSpec } from "./types";
 
@@ -34,6 +36,16 @@ function getWashTexture() {
   return washTexture;
 }
 
+let blankCanvas: THREE.Texture | null = null;
+/** An unlit canvas; being a texture too, it needs no shader of its own. */
+function getBlankCanvas() {
+  if (blankCanvas) return blankCanvas;
+  blankCanvas = new THREE.DataTexture(new Uint8Array([42, 38, 34, 255]), 1, 1);
+  blankCanvas.colorSpace = THREE.SRGBColorSpace;
+  blankCanvas.needsUpdate = true;
+  return blankCanvas;
+}
+
 const PLAQUE_W = 0.42;
 const PLAQUE_H = 0.2;
 
@@ -54,7 +66,11 @@ export default function HungPainting({
   onMissing: (p: Painting) => void;
 }) {
   const { painting, width: w, height: h } = slot;
-  const { tex, failed } = useSafeTexture(painting.imageMediumUrl);
+  const camera = useThree((s) => s.camera);
+  // the works the visitor is closest to load first
+  const { tex, failed } = useSafeTexture(painting.imageMediumUrl, painting.imageThumbUrl, () =>
+    Math.hypot(camera.position.x - slot.position[0], camera.position.z - slot.position[2])
+  );
   useEffect(() => {
     if (failed) onMissing(painting);
   }, [failed, painting, onMissing]);
@@ -112,23 +128,21 @@ export default function HungPainting({
         <planeGeometry args={[w, h]} />
         {/* the image is emitted unchanged so colours stay true to the
             original; the black base only adds a hint of varnish */}
-        {tex ? (
-          <meshStandardMaterial key="tex" color="#000000" emissive="#ffffff" emissiveMap={tex} emissiveIntensity={brightness} roughness={0.5} envMapIntensity={0.35} />
-        ) : (
-          <meshStandardMaterial key="plain" color="#2a2622" roughness={0.95} />
-        )}
+        <meshStandardMaterial color="#000000" emissive="#ffffff" emissiveMap={tex ?? getBlankCanvas()} emissiveIntensity={brightness} roughness={0.5} envMapIntensity={0.35} />
       </mesh>
       <group position={[w / 2 + outer + PLAQUE_W / 2 + 0.12, -Math.min(h / 2, 0.45) + PLAQUE_H / 2, 0.012]}>
         <mesh>
           <boxGeometry args={[PLAQUE_W, PLAQUE_H, 0.016]} />
           <meshStandardMaterial color="#f1ece0" roughness={0.75} />
         </mesh>
-        <Text position={[-PLAQUE_W / 2 + 0.025, PLAQUE_H / 2 - 0.025, 0.01]} fontSize={0.026} maxWidth={PLAQUE_W - 0.05} color="#1d1a16" anchorX="left" anchorY="top" lineHeight={1.2}>
-          {title}
-        </Text>
-        <Text position={[-PLAQUE_W / 2 + 0.025, -PLAQUE_H / 2 + 0.022, 0.01]} fontSize={0.019} color="#6d6353" anchorX="left" anchorY="bottom">
-          {painting.year ?? "Date unknown"}
-        </Text>
+        <Suspense fallback={null}>
+          <Text font={LABEL_FONT} position={[-PLAQUE_W / 2 + 0.025, PLAQUE_H / 2 - 0.025, 0.01]} fontSize={0.026} maxWidth={PLAQUE_W - 0.05} color="#1d1a16" anchorX="left" anchorY="top" lineHeight={1.2}>
+            {title}
+          </Text>
+          <Text font={LABEL_FONT} position={[-PLAQUE_W / 2 + 0.025, -PLAQUE_H / 2 + 0.022, 0.01]} fontSize={0.019} color="#6d6353" anchorX="left" anchorY="bottom">
+            {painting.year ?? "Date unknown"}
+          </Text>
+        </Suspense>
       </group>
     </group>
   );

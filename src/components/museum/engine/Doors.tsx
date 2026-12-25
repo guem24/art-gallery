@@ -2,7 +2,7 @@
 
 import { Text } from "@react-three/drei";
 import type { Room } from "./layout";
-import { DOOR, SIDE_DOOR, sideDoorX } from "./parts";
+import { DOOR, LABEL_FONT, SIDE_DOOR, sideDoorX } from "./parts";
 
 export interface DoorSign {
   id: "timeline" | "previous" | "next";
@@ -28,10 +28,10 @@ export default function Doors({ room, signs, onOpen }: { room: Room; signs: Door
                 <boxGeometry args={[w, 0.32, 0.03]} />
                 <meshStandardMaterial color="#1b1814" roughness={0.45} />
               </mesh>
-              <Text position={[0, 0.045, 0.02]} fontSize={0.105} maxWidth={w - 0.1} color="#f0e6d0" anchorX="center" anchorY="middle" whiteSpace="nowrap" scale={Math.min(1, 24 / s.title.length)}>
+              <Text font={LABEL_FONT} position={[0, 0.045, 0.02]} fontSize={0.105} maxWidth={w - 0.1} color="#f0e6d0" anchorX="center" anchorY="middle" whiteSpace="nowrap" scale={Math.min(1, 24 / s.title.length)}>
                 {s.title}
               </Text>
-              <Text position={[0, -0.085, 0.02]} fontSize={0.055} color="#c9a96a" anchorX="center" anchorY="middle" letterSpacing={0.06}>
+              <Text font={LABEL_FONT} position={[0, -0.085, 0.02]} fontSize={0.055} color="#c9a96a" anchorX="center" anchorY="middle" letterSpacing={0.06}>
                 {s.sub}
               </Text>
             </group>

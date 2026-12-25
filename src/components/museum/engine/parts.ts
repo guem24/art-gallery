@@ -15,6 +15,9 @@ export const PROFILE = {
 
 /* ---------- doors ---------------------------------------------------------- */
 
+/** Served locally: the default label font comes from a third-party CDN. */
+export const LABEL_FONT = "/fonts/inter-latin.woff";
+
 export const DOOR = { w: 1.5, h: 2.75 } as const;
 export const SIDE_DOOR = { w: 1.05, h: 2.3 } as const;
 /** x of the doors to the neighbouring artists, in world coordinates */

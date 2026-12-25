@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { useTexture } from "@react-three/drei";
 import { useProgress } from "@react-three/drei";
 import * as THREE from "three";
+import { useBitmapTexture } from "./bitmap";
 import { softGlow } from "./shading";
 import type { Room } from "./layout";
 import type { Epoch, Lamp } from "./types";
@@ -57,7 +57,7 @@ function Bounce({ epoch, level }: { epoch: Epoch; level: number }) {
         probe.add(m);
       }
     const pmrem = new THREE.PMREMGenerator(gl);
-    const target = pmrem.fromScene(probe, 0.09);
+    const target = pmrem.fromScene(probe, 0.04);
     scene.environment = target.texture;
     return () => {
       scene.environment = null;
@@ -75,9 +75,10 @@ function Bounce({ epoch, level }: { epoch: Epoch; level: number }) {
   return null;
 }
 
-function Sky({ epoch, level }: { epoch: Epoch; level: number }) {
+/** The panorama behind the windows. Loads apart from the room, which can open without it. */
+export function Sky({ epoch, level }: { epoch: Epoch; level: number }) {
   const { scene } = useThree();
-  const tex = useTexture(`/skies/${epoch.sky.name}.webp`);
+  const tex = useBitmapTexture(`/skies/${epoch.sky.name}.webp`);
   useEffect(() => {
     tex.mapping = THREE.EquirectangularReflectionMapping;
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -97,6 +98,7 @@ function Sky({ epoch, level }: { epoch: Epoch; level: number }) {
 /** One sun with one shadow map, redrawn only when furniture arrives or moves. */
 function Sun({ epoch, room, level, lite }: { epoch: Epoch; room: Room; level: number; lite: boolean }) {
   const light = useRef<THREE.DirectionalLight>(null);
+  const scene = useThree((s) => s.scene);
   const frame = useRef(0);
   const sun = epoch.sun!;
   const animated = !!epoch.extras;
@@ -112,6 +114,10 @@ function Sun({ epoch, room, level, lite }: { epoch: Epoch; room: Room; level: nu
     frame.current = 0;
   }, [sun, room]);
   useFrame(() => {
+    if (scene.userData.newShadows) {
+      scene.userData.newShadows = false;
+      frame.current = 0;
+    }
     const f = frame.current++;
     if (light.current && (f === 2 || (animated && !lite && f % 3 === 0))) light.current.shadow.needsUpdate = true;
   });
@@ -159,7 +165,6 @@ export default function Light({ epoch, room, levels, lite }: { epoch: Epoch; roo
   return (
     <>
       <Bounce epoch={epoch} level={levels.bounce} />
-      <Sky epoch={epoch} level={levels.sky} />
       {epoch.sun && epoch.sun.intensity > 0 && <Sun epoch={epoch} room={room} level={levels.sun} lite={lite} />}
       {lamps.map((l, i) => (
         <LampLight key={i} lamp={l} level={levels.lamps} />
